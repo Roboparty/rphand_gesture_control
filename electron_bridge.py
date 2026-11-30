@@ -15,7 +15,6 @@ import numpy as np
 
 
 KEY_TOGGLE_DETECTION = 0x1004
-KEY_RECOVER_CONTROL = 0x1005
 KEY_RETARGETING_STABLE = 0x1006
 KEY_RETARGETING_DEXPILOT = 0x1007
 KEY_HOME_MOTORS = 0x1008
@@ -25,7 +24,6 @@ COMMAND_KEYS = {
     "quit": ord("q"),
     "toggle_pause": ord(" "),
     "emergency_stop": ord("e"),
-    "recover_control": KEY_RECOVER_CONTROL,
     "toggle_detection": KEY_TOGGLE_DETECTION,
     "retargeting_stable": KEY_RETARGETING_STABLE,
     "retargeting_dexpilot": KEY_RETARGETING_DEXPILOT,
@@ -155,7 +153,7 @@ class ElectronBridge:
             if key is not None:
                 with self._command_lock:
                     if key == ord("e"):
-                        # Stop supersedes pending actions (especially restart/recover).
+                        # Stop supersedes pending actions (especially restart).
                         quitting = ord("q") in self._commands
                         self._commands.clear()
                         self._commands.append(key)

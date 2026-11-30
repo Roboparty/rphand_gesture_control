@@ -22,7 +22,7 @@ def test_parse_command_line_maps_only_existing_keyboard_actions():
     assert parse_command_line('{"type":"command","command":"quit"}') == ord("q")
     assert parse_command_line('{"type":"command","command":"toggle_pause"}') == ord(" ")
     assert parse_command_line('{"type":"command","command":"emergency_stop"}') == ord("e")
-    assert parse_command_line('{"type":"command","command":"recover_control"}') == 0x1005
+    assert parse_command_line('{"type":"command","command":"recover_control"}') is None
     assert parse_command_line('{"type":"command","command":"toggle_detection"}') == KEY_TOGGLE_DETECTION
     assert (
         parse_command_line('{"type":"command","command":"retargeting_stable"}')
@@ -120,8 +120,8 @@ def test_bridge_publishes_structured_lifecycle_events():
     ]
 
 
-def test_stop_discards_queued_restart_and_recovery():
-    commands = ("recover_control", "home_motors", "emergency_stop")
+def test_stop_discards_queued_restart_and_toggles():
+    commands = ("toggle_pause", "home_motors", "emergency_stop")
     stream = io.StringIO("".join(json.dumps({"type": "command", "command": c}) + "\n" for c in commands))
     bridge = ElectronBridge(stream, io.StringIO())
     try:

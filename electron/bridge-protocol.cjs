@@ -6,7 +6,6 @@ const ALLOWED_COMMANDS = new Set([
   'quit',
   'toggle_pause',
   'emergency_stop',
-  'recover_control',
   'home_motors',
   'toggle_detection',
   'retargeting_stable',

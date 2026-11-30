@@ -27,25 +27,14 @@ test('keeps every interactive control at least 44 pixels tall', () => {
   assert.match(css, /#detection-toggle[\s\S]*?min-height:\s*44px/);
   assert.match(css, /#retargeting-select[\s\S]*?min-height:\s*44px/);
   assert.match(css, /#emergency-stop[\s\S]*?min-height:\s*44px/);
-  assert.match(css, /#recover-control[\s\S]*?min-height:\s*44px/);
   assert.match(css, /#home-motors[\s\S]*?min-height:\s*44px/);
-});
-
-test('recovers only from a latched stop without a native dialog', () => {
-  assert.match(html, /id="recover-control"/);
-  assert.match(html, /id="recover-control"[\s\S]*?disabled/);
-  const body = appJs.slice(appJs.indexOf('function recoverControl'), appJs.indexOf('function homeMotors'));
-  assert.doesNotMatch(body, /confirm/);
-  assert.match(body, /!emergencyLatched/);
-  assert.match(appJs, /sendCommand\('recover_control'\)/);
-  assert.match(appJs, /state\.safety_state\s*===\s*'stopped'/);
 });
 
 test('starts force-home directly and ignores disabled or repeated clicks', () => {
   assert.match(html, /id="home-motors"/);
   assert.match(html, /id="home-motors"[\s\S]*?disabled/);
   const calls = [];
-  const context = { recoveryButton: {}, stopButton: {}, homeButton: { disabled: true }, emergencyLatched: false,
+  const context = { stopButton: {}, homeButton: { disabled: true }, emergencyLatched: false,
     resetStatus: {}, resetPending: false, markResetTone() {},
     window: { rpHand: { sendCommand(command) { calls.push(command); } } } };
   const handler = appJs.slice(appJs.indexOf('function homeMotors'), appJs.indexOf('function toggleSending'));

@@ -633,29 +633,9 @@ body,
   border-color: rgba(148, 172, 199, 0.45);
 }
 
-#recover-control {
-  width: 100%;
-  max-width: 100%;
-  min-height: 48px;
-  padding: 0 12px;
-  border: 1px solid rgba(61, 139, 253, 0.55);
-  border-radius: 10px;
-  background: rgba(61, 139, 253, 0.12);
-  color: #175fbf;
-  font: 600 13.5px/1 var(--font);
-  cursor: pointer;
-}
-
-#recover-control[hidden], #emergency-stop[hidden] { display: none; }
-
-#recover-control:not(:disabled):hover {
-  background: rgba(61, 139, 253, 0.22);
-}
-
 #detection-toggle:focus-visible,
 #sending-toggle:focus-visible,
 #retargeting-select:focus-visible,
-#recover-control:focus-visible,
 #home-motors:focus-visible,
 #retry-reset:focus-visible {
   outline: 2px solid var(--accent-2);
@@ -665,7 +645,6 @@ body,
 #detection-toggle:disabled,
 #sending-toggle:disabled,
 #retargeting-select:disabled,
-#recover-control:disabled,
 #home-motors:disabled {
   cursor: not-allowed;
   opacity: 0.42;
@@ -904,7 +883,4 @@ body,
     width: 100%;
   }
 
-  #recover-control {
-    width: 100%;
-  }
 }

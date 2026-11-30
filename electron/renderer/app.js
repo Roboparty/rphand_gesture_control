@@ -3,12 +3,10 @@ const frame = document.getElementById('frame');
 const detectionToggle = document.getElementById('detection-toggle');
 const sendingToggle = document.getElementById('sending-toggle');
 const retargetingSelect = document.getElementById('retargeting-select');
-const recoveryButton = document.getElementById('recover-control');
 const homeButton = document.getElementById('home-motors');
 const resetStatus = document.getElementById('reset-status');
 const panelRetry = document.getElementById('retry-reset');
 let resetPending = false;
-let recoveryPending = false;
 const stopButton = document.getElementById('emergency-stop');
 const processState = document.getElementById('process-state');
 const startupScreen = document.getElementById('startup-screen');
@@ -126,7 +124,6 @@ function setProgress(track, width) {
 
 function setRuntimeControlsDisabled(disabled) {
   stopButton.disabled = disabled;
-  recoveryButton.disabled = disabled;
   homeButton.disabled = disabled;
   detectionToggle.disabled = disabled;
   sendingToggle.disabled = disabled;
@@ -219,20 +216,16 @@ function applyRuntimeState(state) {
   }
   stopButton.dataset.latched = emergencyLatched ? 'true' : 'false';
   stopButton.setAttribute('aria-pressed', emergencyLatched ? 'true' : 'false');
-  // Switch actions only once the backend acknowledges the stop, never on an old frame.
-  if (!stopped || state.reset_message?.startsWith('恢复失败')) recoveryPending = false;
-  recoveryButton.hidden = !stopped || resetPending || recoveryPending;
-  stopButton.hidden = !recoveryButton.hidden;
-  recoveryButton.disabled = recoveryButton.hidden || recoveryPending;
   const resetting = state.safety_state === 'homing';
   if (resetting || (stopped && /中止/.test(state.reset_message))) resetPending = false;
   const busy = resetting || resetPending;
+  stopButton.disabled = !busy && emergencyLatched;
   homeButton.disabled = emergencyRequested || busy;
   detectionToggle.disabled = stopped || busy;
   sendingToggle.disabled = stopped || busy;
   retargetingSelect.disabled = stopped || busy;
   if (resetting) pendingDetection = pendingSending = null;
-  if (!resetPending) resetStatus.textContent = resetting ? (state.reset_message === '正在恢复控制…' ? state.reset_message : '正在重启控制…') : state.reset_message || '';
+  if (!resetPending) resetStatus.textContent = resetting ? '正在重启控制…' : state.reset_message || '';
   markResetTone(busy);
   if (pendingDetection === state.detection_enabled) {
     pendingDetection = null;
@@ -274,20 +267,10 @@ function emergencyStop() {
   window.rpHand.sendCommand('emergency_stop');
 }
 
-function recoverControl() {
-  if (!emergencyLatched || recoveryButton.disabled) return;
-  recoveryPending = true;
-  stopButton.hidden = false;
-  recoveryButton.hidden = true;
-  recoveryButton.disabled = true;
-  window.rpHand.sendCommand('recover_control');
-}
-
 function homeMotors() {
   if (homeButton.disabled) return;
-  recoveryButton.disabled = recoveryButton.hidden = true;
-  stopButton.hidden = false;
   resetPending = true;
+  stopButton.disabled = false;
   resetStatus.textContent = '正在重启控制…';
   markResetTone(true);
   homeButton.disabled = true;
@@ -330,9 +313,6 @@ async function retryStartup(button = retryButton) {
 }
 
 stopButton.addEventListener('click', emergencyStop);
-recoveryButton.addEventListener('click', (event) => {
-  if (event.detail <= 1) recoverControl(); // A double-click on Stop must not release it.
-});
 homeButton.addEventListener('click', homeMotors);
 sendingToggle.addEventListener('click', toggleSending);
 retryButton.addEventListener('click', () => retryStartup());
@@ -353,8 +333,7 @@ window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
   if (key === 'q') window.rpHand.sendCommand('quit');
   if (key === 'e') emergencyStop();
-  if (key === 'r') recoverControl();
-  if (key === 'q' || key === 'e' || key === 'r') return;
+  if (key === 'q' || key === 'e') return;
   if (event.target.closest('button, select, input, textarea, a')) return;
   if (event.code === 'Space') {
     event.preventDefault();
@@ -375,8 +354,6 @@ window.rpHand.onProcessState((state) => {
     panelRetry.disabled = panelRetry.hidden;
     resetPending = false;
     setRuntimeControlsDisabled(true);
-    recoveryButton.hidden = true;
-    stopButton.hidden = false;
     emergencyLatched = false;
     stopButton.disabled = state.status === 'failed';
     resetStatus.textContent = state.status === 'failed'

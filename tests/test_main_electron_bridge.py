@@ -371,30 +371,6 @@ def test_disabling_detection_returns_to_safe_open_even_while_paused(monkeypatch)
     assert driver.commands[-1] == [0.0]
 
 
-def test_electron_recovery_disables_tracking_and_returns_to_safe_open(monkeypatch):
-    result, bridge, recognizer, driver = _run_bridge_session(
-        monkeypatch,
-        [ord("e"), 0, 0x1005, 0, ord("q")],
-        monotonic_times=[0.0, 1.0, 2.0, 3.0, 4.0],
-        safe_return_duration_s=0.0,
-    )
-
-    assert result == 0
-    assert driver.recover_calls == 1
-    assert driver.commands[0] == [5000.0]
-    assert driver.commands[-1] == [0.0]
-    assert recognizer.process_calls == 3
-    assert [state.get("safety_state") for state in bridge.states] == [
-        "tracking",
-        "stopped",
-        "stopped",
-        "safe_hold",
-        "safe_hold",
-    ]
-    assert bridge.states[-1]["detection_enabled"] is False
-    assert bridge.states[-1]["sending"] is False
-
-
 def reset_session(monkeypatch, keys):
     from itertools import count
     return _run_bridge_session(monkeypatch, keys, monotonic_times=count(0, 10), lost_action="stop")
@@ -470,42 +446,7 @@ def test_motor_still_homing_aborts_without_reconnect_or_another_home(monkeypatch
     assert not bridge.states[-1]["sending"] and "中止" in bridge.states[-1]["reset_message"]
 
 
-def test_failed_recovery_visible_and_stop_stays_latched(monkeypatch):
-    monkeypatch.setattr(Driver, "recover", lambda self: False)
-    result, bridge, _, driver = reset_session(monkeypatch, [ord("e"), ord("r"), ord("q")])
-    assert result == 0 and driver.home_calls == 0
-    assert bridge.states[-1]["safety_state"] == "stopped"
-    assert "恢复失败" in bridge.states[-1]["reset_message"]
-
-
-def test_recover_broken_transport_reconnects_without_homing(monkeypatch):
-    calls = []
-    def connect(driver, *, transport_only=False):
-        calls.append(transport_only)
-        driver.connected = True
-        return True
-    original_stop = Driver.stop
-    def stop(driver):
-        original_stop(driver)
-        driver.connected = False
-    monkeypatch.setattr(Driver, "connect", connect)
-    monkeypatch.setattr(Driver, "stop", stop)
-    result, bridge, _, driver = reset_session(monkeypatch, [ord("e"), ord("r"), 0, ord("q")])
-    assert result == 0 and calls == [False, True]
-    assert driver.home_calls == 0 and driver.recover_calls == 1
-    assert bridge.states[-1]["safety_state"] != "stopped"
-    assert not bridge.states[-1]["sending"]
-
-
-def test_stop_during_recovery_reconnect_never_enables_motors(monkeypatch):
-    def connect(driver, *, transport_only=False):
-        driver.connected = True
-        return True
-    def stop(driver):
-        driver.stop_calls += 1
-        driver.connected = False
-    monkeypatch.setattr(Driver, "connect", connect)
-    monkeypatch.setattr(Driver, "stop", stop)
-    result, bridge, _, driver = reset_session(monkeypatch, [ord("e"), ord("r"), ord("e"), ord("q")])
-    assert result == 0 and driver.recover_calls == driver.home_calls == 0
+def test_removed_recovery_inputs_cannot_unlock_emergency_stop(monkeypatch):
+    result, bridge, _, driver = reset_session(monkeypatch, [ord("e"), ord("r"), 0x1005, ord("q")])
+    assert result == 0 and driver.home_calls == driver.recover_calls == 0
     assert bridge.states[-1]["safety_state"] == "stopped" and not bridge.states[-1]["sending"]

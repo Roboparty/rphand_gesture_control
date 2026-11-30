@@ -17,10 +17,7 @@ test('serializes the existing controls and the new explicit GUI controls', () =>
     commandLine('emergency_stop'),
     '{"type":"command","command":"emergency_stop"}\n',
   );
-  assert.equal(
-    commandLine('recover_control'),
-    '{"type":"command","command":"recover_control"}\n',
-  );
+  assert.throws(() => commandLine('recover_control'), /Unsupported command/);
   assert.equal(
     commandLine('toggle_detection'),
     '{"type":"command","command":"toggle_detection"}\n',

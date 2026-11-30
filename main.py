@@ -37,7 +37,6 @@ from retargeting_strategy import (
 from runtime_telemetry import build_runtime_state
 from drivers.sim_driver import SimHandDriver
 from electron_bridge import (
-    KEY_RECOVER_CONTROL,
     KEY_HOME_MOTORS,
     KEY_RETARGETING_DEXPILOT,
     KEY_RETARGETING_STABLE,
@@ -400,7 +399,7 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
         reset_message = "正在重启控制…"
     next_fault_check = 0.0
     last_sent = float("-inf")
-    print("运行中...  q=退出  空格=暂停/恢复发送  e=紧急停止  r=受控恢复")
+    print("运行中...  q=退出  空格=暂停/恢复发送  e=紧急停止")
     fail_count = 0
     t_start = time.time()
     while True:
@@ -562,8 +561,8 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                     print("通信中断，无法确认电机已停止")
                     reset_message = "急停已锁存，电机停止未确认"
                 elif not homing:
-                    reset_message = "已请求停止电机，排除卡阻后可恢复控制。"
-                print("紧急停止已触发, 排除风险后可执行受控恢复")
+                    reset_message = "已请求停止电机，排除卡阻后可重启控制。"
+                print("紧急停止已触发, 排除风险后可重启控制")
         elif key == KEY_HOME_MOTORS:
             detection_enabled = sending = False
             if watchdog.state is TrackingState.STOPPED:
@@ -572,33 +571,9 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                 watchdog.request_safe_return(now)
             reset_phase, deadline, reconnected = "enable", now, False
             reset_message = "正在重启控制…"
-        elif key in {KEY_RECOVER_CONTROL, ord("r")}:
-            if watchdog.state is not TrackingState.STOPPED:
-                print("当前未处于急停状态, 无需恢复")
-            else:
-                detection_enabled = sending = False
-                reset_phase = "recover_enable" if driver.is_connected else "recover_reconnect"
-                deadline = now
-                reset_message = "正在恢复控制…"
         # Advance at most one SDK operation per frame, after handling emergency stop.
         if reset_phase is not None and (now >= deadline or not driver.is_connected):
             try:
-                if reset_phase == "recover_reconnect":
-                    driver.disconnect()
-                    if not driver.connect(transport_only=True):
-                        raise RuntimeError("无法重新连接驱动")
-                    reset_phase = "recover_enable"
-                    continue  # service emergency stop before enabling on the new transport
-                if reset_phase == "recover_enable":
-                    if not driver.recover():
-                        raise RuntimeError("清除报警或使能失败")
-                    fault = driver.motion_fault()
-                    if fault:
-                        raise RuntimeError(fault)
-                    watchdog.recover_to_safe_return(now)
-                    reset_phase = None
-                    reset_message = "已恢复控制，正在安全回张"
-                    continue
                 if reset_phase != "reconnect" and not driver.is_connected:
                     raise RuntimeError("灵巧手通信中断，无法确认回零")
                 if reset_phase in {"home1", "home2", "finish"}:
@@ -633,11 +608,6 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                     print(f"[重置 pid={os.getpid()}] {reset_message}")
             except Exception as exc:
                 print(f"[重置] {reset_phase} 失败: {exc}")
-                if reset_phase.startswith("recover_"):
-                    driver.stop()
-                    reset_phase = None
-                    reset_message = "恢复失败，保持急停"
-                    continue
                 if reconnected:
                     # Only Electron supervises exit 42 and launches a replacement.
                     return 42 if bridge is not None and not replacement else 1
