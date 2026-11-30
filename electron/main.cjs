@@ -32,6 +32,7 @@ let forceQuitTimer = null;
 let quitRequested = false;
 let detachPythonLogs = null;
 let restartAllowed = false;
+let retryReplacement = false;
 const shutdownGate = new ShutdownGate();
 
 function sendProcessState(state) {
@@ -47,7 +48,10 @@ function startPython(replacement = false) {
   quitRequested = false;
   const lifecycle = new BackendLifecycle();
   let quiet = replacement;
-  const report = (state) => sendProcessState(quiet ? { ...state, replacement: true } : state);
+  const report = (state) => {
+    retryReplacement = quiet && state.status === 'failed' && state.retryable;
+    sendProcessState(quiet ? { ...state, replacement: true } : state);
+  };
   report(lifecycle.started());
 
   let child;
@@ -247,7 +251,7 @@ function createWindow() {
 ipcMain.on('rp-hand:command', (_event, command) => sendCommand(command));
 ipcMain.handle('rp-hand:restart', () => {
   if (pythonProcess) return false;
-  return startPython();
+  return startPython(retryReplacement);
 });
 ipcMain.on('rp-hand:exit-app', () => app.quit());
 app.whenReady().then(createWindow);

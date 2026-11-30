@@ -680,7 +680,8 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
             except Exception as exc:
                 print(f"[重置] {reset_phase} 失败: {exc}")
                 if reconnected:
-                    return 1 if replacement else 42
+                    # Only Electron supervises exit 42 and launches a replacement.
+                    return 42 if bridge is not None and not replacement else 1
                 reconnected = True
                 reset_phase, deadline = "reconnect", now
                 reset_message = "正在重新连接灵巧手…"

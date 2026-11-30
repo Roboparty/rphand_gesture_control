@@ -9,16 +9,18 @@ const css = fs.readFileSync(path.join(rendererDir, 'styles.css'), 'utf8');
 const appJs = fs.readFileSync(path.join(rendererDir, 'app.js'), 'utf8');
 const { loadingLabel, nextSoftProgress } = require('../renderer/startup-state.cjs');
 
-test('replacement lifecycle preserves the last frame and leaves splash hidden', () => {
+test('replacement failure offers confirmed in-panel retry only after exit, preserving preview', async () => {
   const elements = new Map();
   function element(id) {
     if (!elements.has(id)) elements.set(id, { style: {}, dataset: {},
-      setAttribute() {}, removeAttribute() {}, addEventListener() {} });
+      setAttribute() {}, removeAttribute() {}, addEventListener(type, cb) { this[type] = cb; } });
     return elements.get(id);
   }
-  let onState;
+  let onState, attempts = 0, confirmed = false;
   const window = { matchMedia: () => ({ matches: true }), addEventListener() {},
-    rpHand: { onFrame() {}, onProcessState(cb) { onState = cb; } } };
+    confirm: () => confirmed,
+    rpHand: { onFrame() {}, onProcessState(cb) { onState = cb; },
+      async restartBackend() { attempts++; return true; } } };
   require('node:vm').runInNewContext(appJs, { window, setInterval: () => 1,
     clearInterval() {}, document: { getElementById: element, querySelector: element,
       querySelectorAll: () => [] } });
@@ -29,7 +31,21 @@ test('replacement lifecycle preserves the last frame and leaves splash hidden', 
     assert.equal(element('startup-screen').hidden, true);
     assert.equal(element('frame').src, 'last-preview');
     assert.ok(element('reset-status').textContent);
+    assert.equal(element('retry-reset').hidden, true);
   }
+  onState({ replacement: true, status: 'failed', retryable: true, message: '连接失败' });
+  const retry = element('retry-reset');
+  assert.equal(retry.hidden, false);
+  await retry.click();
+  assert.equal(attempts, 0);
+  confirmed = true;
+  await retry.click();
+  await retry.click();
+  assert.equal(attempts, 1);
+  onState({ replacement: true, status: 'starting' });
+  assert.equal(retry.hidden, true);
+  assert.equal(element('startup-screen').hidden, true);
+  assert.equal(element('frame').src, 'last-preview');
 });
 
 test('cycles the loading label from zero to three dots', () => {

@@ -6,6 +6,7 @@ const retargetingSelect = document.getElementById('retargeting-select');
 const recoveryButton = document.getElementById('recover-control');
 const homeButton = document.getElementById('home-motors');
 const resetStatus = document.getElementById('reset-status');
+const panelRetry = document.getElementById('retry-reset');
 let resetPending = false;
 const stopButton = document.getElementById('emergency-stop');
 const processState = document.getElementById('process-state');
@@ -287,8 +288,8 @@ function toggleSending() {
   window.rpHand.sendCommand('toggle_pause');
 }
 
-async function retryStartup() {
-  if (retryButton.disabled) return;
+async function retryStartup(button = retryButton) {
+  if (button.disabled || button.hidden) return;
   // Restarting the backend can reconnect and initialize the physical hand.
   // Require a deliberate user action instead of silently auto-retrying.
   const confirmed = window.confirm(
@@ -296,11 +297,16 @@ async function retryStartup() {
   );
   if (!confirmed) return;
 
-  retryButton.disabled = true;
+  button.disabled = true;
   try {
     const started = await window.rpHand.restartBackend();
-    if (!started) retryButton.disabled = false;
+    if (!started) button.disabled = false;
   } catch {
+    if (button === panelRetry) {
+      resetStatus.textContent = '无法请求重启，请重试';
+      button.disabled = false;
+      return;
+    }
     startupProgress.fail(window.rpHandErrorState.buildFailureView({
       status: 'failed',
       errorCode: 'RUNTIME_ERROR',
@@ -314,7 +320,8 @@ stopButton.addEventListener('click', emergencyStop);
 recoveryButton.addEventListener('click', recoverControl);
 homeButton.addEventListener('click', homeMotors);
 sendingToggle.addEventListener('click', toggleSending);
-retryButton.addEventListener('click', retryStartup);
+retryButton.addEventListener('click', () => retryStartup());
+panelRetry.addEventListener('click', () => retryStartup(panelRetry));
 exitButton.addEventListener('click', () => window.rpHand.exitApp());
 detectionToggle.addEventListener('click', () => {
   pendingDetection = detectionToggle.getAttribute('aria-checked') !== 'true';
@@ -349,6 +356,8 @@ window.rpHand.onFrame(({ jpeg, state }) => {
 
 window.rpHand.onProcessState((state) => {
   if (state.replacement) {
+    panelRetry.hidden = !(state.status === 'failed' && state.retryable);
+    panelRetry.disabled = panelRetry.hidden;
     resetPending = false;
     setRuntimeControlsDisabled(true);
     stopButton.disabled = state.status === 'failed';

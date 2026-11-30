@@ -21,8 +21,10 @@ body,
 #stage {
   position: relative;
   padding: clamp(6px, 1vw, 16px);
-  gap: clamp(6px, 1vw, 16px);
-  background: linear-gradient(105deg, #273d50, #7793a5 72%, #d8e4eb);
+  --panel: #edf3f5;
+  --outline: #b8c9cf;
+  gap: 0;
+  background: #dce6e9;
   display: grid;
   grid-template-columns: minmax(0, 3fr) clamp(240px, 25vw, 320px);
 }
@@ -205,8 +207,9 @@ body,
 }
 
 #video-region {
-  border-radius: 14px;
-  box-shadow: 0 1px 6px #18344844;
+  border: 1px solid var(--outline);
+  border-right: 0;
+  border-radius: 14px 0 0 14px;
   position: relative;
   min-width: 0;
   min-height: 0;
@@ -223,9 +226,21 @@ body,
   user-select: none;
 }
 
+#video-region::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: clamp(16px, 2.6vw, 36px);
+  background: linear-gradient(90deg, transparent, var(--panel));
+  pointer-events: none;
+}
+
+#startup-screen[hidden] { display: none; }
+
 #runtime-sidebar {
-  border-radius: 14px;
-  box-shadow: 0 1px 6px #18344844;
+  border: 1px solid var(--outline);
+  border-left: 0;
+  border-radius: 0 14px 14px 0;
   z-index: 1;
   display: flex;
   flex-direction: column;
@@ -233,12 +248,14 @@ body,
   min-height: 0;
   padding: 14px 16px 16px;
   overflow-y: auto;
-  background: #f7fbff;
+  background: var(--panel);
   color: #182230;
   scrollbar-width: thin;
 }
 
 #telemetry-panel {
+  border-bottom: 1px solid var(--outline);
+  padding-bottom: 12px;
   flex: 0 0 auto;
   min-width: 0;
 }
@@ -572,13 +589,29 @@ body,
 }
 
 #reset-status {
+  min-height: 1.4em;
+  padding-inline-start: 8px;
+  border-inline-start: 3px solid #3e7c91;
+  transition: opacity 150ms ease;
   margin: 4px 0;
   color: #225376;
   font-size: 14px;
   line-height: 1.4;
 }
 
-#reset-status:empty { display: none; }
+#reset-status:empty { opacity: 0; }
+#runtime-sidebar :is(button, select) {
+  transition: opacity 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+#retry-reset {
+  min-height: 44px;
+  margin-bottom: 6px;
+  border: 1px solid var(--outline);
+  border-radius: 6px;
+  color: #225376;
+  background: white;
+  cursor: pointer;
+}
 
 @media (max-width: 620px) {
   #stage { grid-template-columns: minmax(0, 1fr) minmax(165px, 38%); }
@@ -586,6 +619,9 @@ body,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  #runtime-sidebar :is(button, select), #reset-status, .switch-thumb, .switch-track {
+    transition: none;
+  }
   #startup-screen,
   #startup-progress-bar {
     transition: none;
