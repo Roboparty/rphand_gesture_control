@@ -31,6 +31,8 @@ let forceKillTimer = null;
 let forceQuitTimer = null;
 let quitRequested = false;
 let detachPythonLogs = null;
+let resetDeadline = null;
+let resetSession = false;
 const shutdownGate = new ShutdownGate();
 
 function sendProcessState(state) {
@@ -58,7 +60,7 @@ function startPython() {
       driver,
       platform: process.platform,
     });
-    child = spawn(launch.executable, launch.args, {
+    child = spawn(launch.executable, resetSession ? [...launch.args, '--reset-session'] : launch.args, {
       cwd: launch.cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
@@ -127,6 +129,14 @@ function startPython() {
     detachPythonLogs?.();
     detachPythonLogs = null;
     pythonProcess = null;
+    const restart = code === 42 && resetDeadline !== null && !quitRequested && !shutdownGate.requested;
+    clearTimeout(resetDeadline);
+    resetDeadline = null;
+    if (restart) {
+      resetSession = true;
+      startPython();
+      return;
+    }
     const state = lifecycle.exited({
       code,
       signal,
@@ -144,6 +154,16 @@ function startPython() {
 function sendCommand(command) {
   if (!pythonProcess?.stdin?.writable) return;
   try {
+    if (command === 'home_motors') {
+      if (resetDeadline !== null) return;
+      resetDeadline = setTimeout(() => {
+        resetDeadline = null;
+        dialog.showErrorBox('初始化未开始', '旧后端未及时退出。不会自动重连，请检查设备状态后退出程序。');
+      }, 10000);
+    } else if (command === 'emergency_stop' || command === 'quit') {
+      clearTimeout(resetDeadline);
+      resetDeadline = null;
+    }
     if (command === 'quit') quitRequested = true;
     pythonProcess.stdin.write(commandLine(command));
   } catch (error) {

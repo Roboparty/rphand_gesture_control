@@ -257,6 +257,7 @@ def main(argv=None) -> int:
     ap.add_argument("--camera", type=int, default=None, help="覆盖 config 的摄像头编号")
     ap.add_argument("--duration", type=float, default=None, help="运行 N 秒后自动安全退出 (默认不限)")
     ap.add_argument("--electron-bridge", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--reset-session", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
 
     with electron_protocol_output(args.electron_bridge) as protocol_stdout:
@@ -393,8 +394,9 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
         bridge.publish_ready()
 
     mode = cfg["control"]["mode"]
-    detection_enabled = True
-    sending = True
+    reset_hold = getattr(args, 'reset_session', False)
+    detection_enabled = not reset_hold
+    sending = not reset_hold
     homing = False
     homing_started_at = 0.0
     homing_wait_time = float(cfg["driver"].get("canfd", {}).get("home_wait_time", 5.0))
@@ -511,7 +513,9 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
             positions is not None
             or decision.state in {TrackingState.SAFE_RETURN, TrackingState.SAFE_HOLD}
         )
-        output_allowed = (sending or not detection_enabled) and not homing
+        if reset_hold and sending and detection_enabled:
+            reset_hold = False
+        output_allowed = (sending or not detection_enabled) and not homing and not reset_hold
         if (decision.target is not None and safety_command and output_allowed
                 and driver.is_connected and now - last_sent >= send_interval):
             if driver.set_joint_positions(decision.target):
@@ -629,6 +633,9 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                 print("回零已在进行中")
             elif not driver.is_connected:
                 print("后端未就绪, 无法回零")
+            elif bridge is not None:
+                # Electron may reopen CAN only after this process has closed.
+                return 42
             elif driver.home_motors():
                 homing = True
                 homing_started_at = time.monotonic()

@@ -12,6 +12,7 @@ const {
 
 test('serializes the existing controls and the new explicit GUI controls', () => {
   assert.equal(commandLine('quit'), '{"type":"command","command":"quit"}\n');
+  assert.equal(commandLine('home_motors'), '{"type":"command","command":"home_motors"}\n');
   assert.equal(
     commandLine('emergency_stop'),
     '{"type":"command","command":"emergency_stop"}\n',

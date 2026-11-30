@@ -8,6 +8,7 @@ const ALLOWED_COMMANDS = new Set([
   'toggle_pause',
   'emergency_stop',
   'recover_control',
+  'home_motors',
   'toggle_detection',
   'mode_mirror',
   'mode_gesture',

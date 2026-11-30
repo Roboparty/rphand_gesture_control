@@ -392,7 +392,7 @@ def test_electron_recovery_disables_tracking_and_returns_to_safe_open(monkeypatc
     assert bridge.states[-1]["sending"] is False
 
 
-def test_force_home_requests_safe_return_with_stop_loss_policy(monkeypatch):
+def test_reset_exits_old_backend_without_in_place_homing(monkeypatch):
     result, bridge, _recognizer, driver = _run_bridge_session(
         monkeypatch,
         [app.KEY_HOME_MOTORS, 0, 0, ord("q")],
@@ -401,10 +401,7 @@ def test_force_home_requests_safe_return_with_stop_loss_policy(monkeypatch):
         lost_action="stop",
     )
 
-    assert result == 0
-    assert driver.home_calls == 1
+    assert result == 42
+    assert driver.home_calls == 0
     assert driver.stop_calls == 0
     assert all(state["safety_state"] != "stopped" for state in bridge.states)
-    assert bridge.states[1]["safety_state"] == "homing"
-    assert bridge.states[-1]["detection_enabled"] is False
-    assert bridge.states[-1]["sending"] is False
