@@ -430,3 +430,22 @@ def test_reset_requests_replacement_after_reconnect_failure(monkeypatch):
     monkeypatch.setattr(Driver, "connect", lambda self, *, transport_only=False: not transport_only)
     result, _, _, driver = reset_session(monkeypatch, [app.KEY_HOME_MOTORS, 0])
     assert result == 42 and driver.home_calls == 0
+
+
+def test_transport_failure_during_final_home_wait_never_resumes_tracking(monkeypatch):
+    def home(driver):
+        driver.home_calls += 1
+        if driver.home_calls == 2:
+            driver.connected = False  # delayed CANFD callback, SDK returned success
+        return True
+
+    monkeypatch.setattr(Driver, "home_motors", home)
+    def connect(driver, *, transport_only=False):
+        driver.connected = not transport_only
+        return driver.connected
+
+    monkeypatch.setattr(Driver, "connect", connect)
+    result, bridge, _, driver = reset_session(monkeypatch, [app.KEY_HOME_MOTORS, 0, 0, 0, 0])
+    assert result == 42 and driver.home_calls == 2
+    assert all(not state["sending"] and not state["detection_enabled"] for state in bridge.states[1:])
+    assert driver.commands == [[5000.0]]

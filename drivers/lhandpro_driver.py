@@ -41,6 +41,19 @@ if _VENDOR_DIR not in sys.path:
     sys.path.insert(0, _VENDOR_DIR)
 
 
+def _monitored_controller(send_failed, **kwargs):
+    from lhandprolib_python_sdk.controller import LHandProController
+
+    class MonitoredController(LHandProController):
+        def _canfd_send_callback(self, *args):
+            ok = super()._canfd_send_callback(*args)
+            if not ok:
+                send_failed.set()
+            return ok
+
+    return MonitoredController(**kwargs)
+
+
 class LHandProDriver(BaseHandDriver):
     """LHandPro CANFD 驱动, 封装厂商 LHandProController (CANFD 模式)。"""
 
@@ -85,6 +98,7 @@ class LHandProDriver(BaseHandDriver):
         self._stopped = False
         self._last_log = 0.0
         self._sdk_lock = threading.RLock()
+        self._send_failed = threading.Event()
 
     # ------------------------------------------------------------------
     def connect(self, *, transport_only=False) -> bool:
@@ -103,8 +117,10 @@ class LHandProDriver(BaseHandDriver):
             get_global_lhandprolib_lib(lib_path)
             print(f"[LHandPro] 已加载动态库: {lib_path}")
 
-            from lhandprolib_python_sdk.controller import LHandProController
-            self._controller = LHandProController(
+            # A delayed callback from a previous connection cannot poison the new one.
+            self._send_failed = threading.Event()
+            self._controller = _monitored_controller(
+                self._send_failed,
                 hand_type=self._hand_type,
                 canfd_node_id=self._node_id,
             )
@@ -129,6 +145,8 @@ class LHandProDriver(BaseHandDriver):
             if self._hand_direction is not None and self._controller.sdk_handle is not None:
                 self._controller.sdk_handle.set_hand_direction(self._hand_direction)
                 print(f"[LHandPro] 手方向已设置: {'左手' if self._hand_direction == 1 else '右手'}")
+            if self._send_failed.is_set():
+                raise RuntimeError("CANFD 初始化期间发送失败，请检查供电和总线连接")
             print(f"[LHandPro] 连接成功, 总自由度={self._dof_total}, "
                   f"主动自由度={self._dof_active}")
             self._connected = True
@@ -168,7 +186,7 @@ class LHandProDriver(BaseHandDriver):
     def recover(self) -> bool:
         """Clear the stop condition without homing or commanding motion."""
 
-        if (not self._connected or self._controller is None
+        if (not self.is_connected or self._controller is None
                 or self._controller.sdk_handle is None):
             return False
 
@@ -178,7 +196,11 @@ class LHandProDriver(BaseHandDriver):
                 # Recovery only restores the drive state. The watchdog owns the
                 # subsequent safe-open trajectory; homing is separate.
                 sdk.set_clear_alarm(0)
+                if self._send_failed.is_set():
+                    return False
                 sdk.set_enable(0, True)
+                if self._send_failed.is_set():
+                    return False
                 self._stopped = False
                 print("[LHandPro] 急停锁存已解除, 等待安全回张")
                 return True
@@ -188,11 +210,11 @@ class LHandProDriver(BaseHandDriver):
             return False
 
     def home_motors(self) -> bool:
-        if not self._connected or self._stopped:
+        if not self.is_connected or self._stopped:
             return False
         with self._sdk_lock:
             self._controller.sdk_handle.home_motors(0)
-        return True
+        return self.is_connected
 
     # ------------------------------------------------------------------
     def set_joint_positions(self, positions: List[float],
@@ -202,7 +224,7 @@ class LHandProDriver(BaseHandDriver):
         positions: 长度应等于主动自由度; 若 config 里关节数与手的
                    主动自由度不一致, 自动截断/补 0 并周期性提示。
         """
-        if (not self._connected or self._stopped or self._controller is None
+        if (not self.is_connected or self._stopped or self._controller is None
                 or self._controller.sdk_handle is None):
             return False
 
@@ -226,7 +248,7 @@ class LHandProDriver(BaseHandDriver):
                     sdk.set_position_velocity(index, self._velocity)
                     sdk.set_max_current(index, self._max_current)
                 sdk.move_motors(0)  # 0 = 全部电机
-            return True
+            return self.is_connected
         except Exception as e:
             print(f"[LHandPro] 位置下发失败: {e}")
             return False
@@ -245,4 +267,4 @@ class LHandProDriver(BaseHandDriver):
 
     @property
     def is_connected(self) -> bool:
-        return self._connected
+        return self._connected and not self._send_failed.is_set()

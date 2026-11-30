@@ -8,6 +8,25 @@ from drivers.lhandpro_driver import LHandProDriver
 from drivers.sim_driver import SimHandDriver
 
 
+def test_lhandpro_remembers_transport_failure_even_when_home_returns_normally():
+    from types import SimpleNamespace
+    from drivers.lhandpro_driver import _monitored_controller
+
+    driver = LHandProDriver(library_path="unused")
+    controller = _monitored_controller(driver._send_failed)
+    driver._controller = controller
+    driver._connected = controller.is_connected = True
+    controller.canfd = SimpleNamespace(send=lambda *_: False)
+    # The SDK can call the transport but still report a successful SDK call.
+    def sdk_home(_):
+        controller._canfd_send_callback(1, b"frame")  # ignores the transport result
+
+    controller.sdk_handle = SimpleNamespace(home_motors=sdk_home)
+    assert not driver.home_motors()
+    assert not driver.is_connected
+    assert not driver.set_joint_positions([0])
+
+
 class FakeRecognizer:
     def __init__(self, events: list[str]):
         self.events = events

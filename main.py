@@ -654,8 +654,10 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
             else:
                 print("恢复控制失败, 急停保持锁定")
         # Advance at most one SDK operation per frame, after handling emergency stop.
-        if reset_phase is not None and now >= deadline:
+        if reset_phase is not None and (now >= deadline or not driver.is_connected):
             try:
+                if reset_phase != "reconnect" and not driver.is_connected:
+                    raise RuntimeError("灵巧手通信中断，无法确认回零")
                 if reset_phase == "reconnect":
                     driver.disconnect()
                     if not driver.connect(transport_only=True):
@@ -668,7 +670,7 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                 elif reset_phase in {"home1", "home2"}:
                     if not driver.home_motors():
                         raise RuntimeError("回零命令失败")
-                    print(f"[重置 pid={os.getpid()}] 回零 {reset_phase[-1]}/2")
+                    print(f"[重置 pid={os.getpid()}] 已请求回零 {reset_phase[-1]}/2")
                     reset_phase = "home2" if reset_phase == "home1" else "finish"
                     deadline = time.monotonic() + homing_wait_time
                 else:
