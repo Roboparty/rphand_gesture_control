@@ -44,6 +44,7 @@ from electron_bridge import (
     KEY_MODE_MIRROR,
     KEY_MODE_RPS,
     KEY_RECOVER_CONTROL,
+    KEY_HOME_MOTORS,
     KEY_RETARGETING_DEXPILOT,
     KEY_RETARGETING_STABLE,
     KEY_TOGGLE_DETECTION,
@@ -394,6 +395,9 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
     mode = cfg["control"]["mode"]
     detection_enabled = True
     sending = True
+    homing = False
+    homing_started_at = 0.0
+    homing_wait_time = float(cfg["driver"].get("canfd", {}).get("home_wait_time", 5.0))
     send_interval = 1.0 / max(cfg["control"]["send_rate_hz"], 1)
     tracking_cfg = cfg.get("safety", {}).get("tracking", {})
     watchdog = TrackingWatchdog(
@@ -445,7 +449,7 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
         display_inputs = None
         retargeting_effective = retargeting.selected_strategy
         retargeting_fallback = ""
-        if obs.detected:
+        if detection_enabled and not homing and obs.detected:
             if mode != "mirror":
                 values = dict(obs.curls)
                 values["thumb_spread"] = obs.thumb_spread
@@ -479,14 +483,14 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                         f"[手势触发] {gesture} -> "
                         f"{GESTURE_NAMES_CN.get(gesture, gesture)}"
                     )
-        elif mode == "rps":
+        elif detection_enabled and not homing and mode == "rps":
             rps_controller.update(
                 None,
                 detected=False,
                 now=time.time(),
                 map_preset=mapper.map_preset,
             )
-        elif mode == "gesture":
+        elif detection_enabled and not homing and mode == "gesture":
             gesture_controller.update(
                 None,
                 detected=False,
@@ -507,7 +511,7 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
             positions is not None
             or decision.state in {TrackingState.SAFE_RETURN, TrackingState.SAFE_HOLD}
         )
-        output_allowed = sending or not detection_enabled
+        output_allowed = (sending or not detection_enabled) and not homing
         if (decision.target is not None and safety_command and output_allowed
                 and driver.is_connected and now - last_sent >= send_interval):
             if driver.set_joint_positions(decision.target):
@@ -520,12 +524,17 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
             state = driver.get_state()
             hud_positions = list(state.values()) if state else [0] * mapper.num_joints
 
+        if homing and now - homing_started_at >= homing_wait_time:
+            homing = False
+            print("[回零] 回零等待完成; 请手动重新开启识别和发送")
         safety_banner = {
             TrackingState.GRACE: "TRACKING LOST - HOLDING",
             TrackingState.SAFE_RETURN: "TRACKING LOST - SAFE RETURN",
             TrackingState.SAFE_HOLD: "SAFE POSE",
             TrackingState.STOPPED: "EMERGENCY STOP",
         }.get(decision.state, "")
+        if homing:
+            safety_banner = "回零中"
         banner = safety_banner or (
             rps_controller.banner if mode == "rps" else ""
         )
@@ -556,7 +565,7 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                     retargeting_fallback=retargeting_fallback,
                     detection_enabled=detection_enabled,
                     sending=sending,
-                    safety_state=decision.state.value,
+                    safety_state="homing" if homing else decision.state.value,
                     observation=obs,
                     display_inputs=display_inputs,
                     positions=hud_positions,
@@ -607,10 +616,29 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                 sending = not sending
                 print("恢复发送" if sending else "已暂停发送 (灵巧手保持当前姿态)")
         elif key == ord("e"):
+            if homing:
+                homing = False
             if watchdog.force_stop():
                 driver.stop()
                 sending = False
                 print("紧急停止已触发, 排除风险后可执行受控恢复")
+        elif key == KEY_HOME_MOTORS:
+            if watchdog.state is TrackingState.STOPPED:
+                print("急停已锁定, 请先恢复控制后再回零")
+            elif homing:
+                print("回零已在进行中")
+            elif not driver.is_connected:
+                print("后端未就绪, 无法回零")
+            elif driver.home_motors():
+                homing = True
+                homing_started_at = time.monotonic()
+                detection_enabled = False
+                sending = False
+                gesture_controller.reset()
+                rps_controller.reset()
+                print(f"[回零] 回零中, 等待 {homing_wait_time:.1f} 秒")
+            else:
+                print("[回零] 回零命令失败")
         elif key in {KEY_RECOVER_CONTROL, ord("r")}:
             if watchdog.state is not TrackingState.STOPPED:
                 print("当前未处于急停状态, 无需恢复")

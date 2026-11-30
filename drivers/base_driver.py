@@ -32,6 +32,11 @@ class BaseHandDriver(ABC):
         ...
 
     @abstractmethod
+    def home_motors(self) -> bool:
+        """Start the vendor homing command without blocking the control loop."""
+        ...
+
+    @abstractmethod
     def set_joint_positions(self, positions: List[float],
                             speed: Optional[List[float]] = None) -> bool:
         """下发各关节目标位置。

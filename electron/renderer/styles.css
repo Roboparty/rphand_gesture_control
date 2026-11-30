@@ -452,10 +452,20 @@ body,
   outline-offset: 2px;
 }
 
+#home-motors:focus-visible {
+  outline: 2px solid #1769e0;
+  outline-offset: 2px;
+}
+
 #detection-toggle:disabled,
 #sending-toggle:disabled,
 #retargeting-select:disabled,
 #recover-control:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+#home-motors:disabled {
   cursor: not-allowed;
   opacity: 0.55;
 }
@@ -475,6 +485,19 @@ body,
 
 #recover-control:not(:disabled):hover {
   background: #eaf3ff;
+}
+
+#home-motors {
+  width: 148px;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid #1769e0;
+  border-radius: 6px;
+  background: #fff;
+  color: #175fbf;
+  font: 600 14px/1 Arial, Helvetica, sans-serif;
+  cursor: pointer;
 }
 
 #emergency-stop {

@@ -4,6 +4,7 @@ const detectionToggle = document.getElementById('detection-toggle');
 const sendingToggle = document.getElementById('sending-toggle');
 const retargetingSelect = document.getElementById('retargeting-select');
 const recoveryButton = document.getElementById('recover-control');
+const homeButton = document.getElementById('home-motors');
 const stopButton = document.getElementById('emergency-stop');
 const processState = document.getElementById('process-state');
 const startupScreen = document.getElementById('startup-screen');
@@ -123,6 +124,7 @@ function setProgress(track, width) {
 function setRuntimeControlsDisabled(disabled) {
   stopButton.disabled = disabled;
   recoveryButton.disabled = disabled;
+  homeButton.disabled = disabled;
   detectionToggle.disabled = disabled;
   sendingToggle.disabled = disabled;
   retargetingSelect.disabled = disabled;
@@ -207,6 +209,7 @@ function applyRuntimeState(state) {
   stopButton.dataset.latched = emergencyLatched ? 'true' : 'false';
   stopButton.setAttribute('aria-pressed', emergencyLatched ? 'true' : 'false');
   recoveryButton.disabled = !stopped;
+  homeButton.disabled = stopped || state.safety_state === 'homing';
   detectionToggle.disabled = stopped;
   sendingToggle.disabled = stopped;
   retargetingSelect.disabled = stopped;
@@ -257,6 +260,17 @@ function recoverControl() {
   if (confirmed) window.rpHand.sendCommand('recover_control');
 }
 
+function homeMotors() {
+  if (homeButton.disabled || emergencyLatched) return;
+  const confirmed = window.confirm(
+    '请确认灵巧手周围无障碍物。确认后将强制回零，并暂停识别与指令发送。',
+  );
+  if (confirmed) {
+    homeButton.disabled = true;
+    window.rpHand.sendCommand('home_motors');
+  }
+}
+
 function toggleSending() {
   if (sendingToggle.disabled) return;
   pendingSending = sendingToggle.getAttribute('aria-checked') !== 'true';
@@ -289,6 +303,7 @@ async function retryStartup() {
 
 stopButton.addEventListener('click', emergencyStop);
 recoveryButton.addEventListener('click', recoverControl);
+homeButton.addEventListener('click', homeMotors);
 sendingToggle.addEventListener('click', toggleSending);
 retryButton.addEventListener('click', retryStartup);
 exitButton.addEventListener('click', () => window.rpHand.exitApp());

@@ -338,6 +338,19 @@ def test_sim_driver_can_resume_commands_after_controlled_recovery():
     assert driver.set_joint_positions([5000.0]) is True
 
 
+def test_sim_driver_home_does_not_access_hardware():
+    driver = SimHandDriver(["joint_1"])
+    driver.connect()
+    assert driver.home_motors() is True
+
+
+def test_sim_driver_rejects_home_after_emergency_stop():
+    driver = SimHandDriver(["joint_1"])
+    driver.connect()
+    driver.stop()
+    assert driver.home_motors() is False
+
+
 def test_lhandpro_recovery_clears_alarm_and_reenables_all_motors():
     sdk = RecoverySdk()
     driver = LHandProDriver(library_path="unused")

@@ -48,6 +48,12 @@ class SimHandDriver(BaseHandDriver):
         print("[SimDriver] 仿真灵巧手已恢复控制")
         return True
 
+    def home_motors(self) -> bool:
+        if not self._connected or self._stopped:
+            return False
+        print("[SimDriver] 仿真回零已请求 (不访问硬件)")
+        return True
+
     def set_joint_positions(self, positions: List[float],
                             speed: Optional[List[float]] = None) -> bool:
         if not self._connected or self._stopped:

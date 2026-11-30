@@ -28,6 +28,7 @@ test('keeps every interactive control at least 44 pixels tall', () => {
   assert.match(css, /#retargeting-select[\s\S]*?min-height:\s*44px/);
   assert.match(css, /#emergency-stop[\s\S]*?min-height:\s*44px/);
   assert.match(css, /#recover-control[\s\S]*?min-height:\s*44px/);
+  assert.match(css, /#home-motors[\s\S]*?min-height:\s*44px/);
 });
 
 test('requires confirmation and a stopped backend before control recovery', () => {
@@ -36,6 +37,15 @@ test('requires confirmation and a stopped backend before control recovery', () =
   assert.match(appJs, /window\.confirm/);
   assert.match(appJs, /sendCommand\('recover_control'\)/);
   assert.match(appJs, /state\.safety_state\s*===\s*'stopped'/);
+});
+
+test('provides a confirmed force-home control with safe disabled states', () => {
+  assert.match(html, /id="home-motors"/);
+  assert.match(html, /id="home-motors"[\s\S]*?disabled/);
+  assert.match(appJs, /function homeMotors\(\)/);
+  assert.match(appJs, /请确认灵巧手周围无障碍物/);
+  assert.match(appJs, /sendCommand\('home_motors'\)/);
+  assert.match(appJs, /homeButton\.disabled = stopped \|\| state\.safety_state === 'homing'/);
 });
 
 test('keeps emergency and quit shortcuts available while a control has focus', () => {

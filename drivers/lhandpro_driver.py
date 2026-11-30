@@ -17,6 +17,7 @@
 
 import os
 import sys
+import threading
 import time
 from typing import List, Optional
 
@@ -83,6 +84,7 @@ class LHandProDriver(BaseHandDriver):
         self._connected = False
         self._stopped = False
         self._last_log = 0.0
+        self._sdk_lock = threading.RLock()
 
     # ------------------------------------------------------------------
     def connect(self) -> bool:
@@ -158,7 +160,8 @@ class LHandProDriver(BaseHandDriver):
         self._stopped = True
         try:
             print("[LHandPro] 停止电机...")
-            self._controller.stop_motors()
+            with self._sdk_lock:
+                self._controller.stop_motors()
         except Exception as e:
             print(f"[LHandPro] 停止电机时异常: {e}")
 
@@ -168,19 +171,42 @@ class LHandProDriver(BaseHandDriver):
         if (not self._connected or self._controller is None
                 or self._controller.sdk_handle is None):
             return False
+
         try:
-            sdk = self._controller.sdk_handle
-            # Recovery only restores the drive state. The watchdog owns the
-            # subsequent safe-open trajectory; homing is a separate operation.
-            sdk.set_clear_alarm(0)
-            sdk.set_enable(0, True)
-            self._stopped = False
-            print("[LHandPro] 急停锁存已解除, 等待安全回张")
-            return True
+            with self._sdk_lock:
+                sdk = self._controller.sdk_handle
+                # Recovery only restores the drive state. The watchdog owns the
+                # subsequent safe-open trajectory; homing is separate.
+                sdk.set_clear_alarm(0)
+                sdk.set_enable(0, True)
+                self._stopped = False
+                print("[LHandPro] 急停锁存已解除, 等待安全回张")
+                return True
         except Exception as e:
             self._stopped = True
             print(f"[LHandPro] 恢复控制失败: {e}")
             return False
+
+    def home_motors(self) -> bool:
+        """Start SDK homing in a worker so the control loop remains responsive."""
+        if (not self._connected or self._controller is None
+                or self._controller.sdk_handle is None or self._stopped):
+            return False
+
+        def run_home() -> None:
+            try:
+                with self._sdk_lock:
+                    if self._stopped:
+                        return
+                    self._controller.sdk_handle.home_motors(0)
+                print("[LHandPro] 已发送回零命令, 等待回零完成")
+                time.sleep(max(self._home_wait_time, 0.0))
+                print("[LHandPro] 回零等待完成")
+            except Exception as e:
+                print(f"[LHandPro] 回零失败: {e}")
+
+        threading.Thread(target=run_home, name="lhandpro-home", daemon=True).start()
+        return True
 
     # ------------------------------------------------------------------
     def set_joint_positions(self, positions: List[float],
@@ -208,11 +234,12 @@ class LHandProDriver(BaseHandDriver):
 
         try:
             sdk = self._controller.sdk_handle
-            for index, p in enumerate(pos, start=1):  # 电机编号从 1 开始
-                sdk.set_target_position(index, p)
-                sdk.set_position_velocity(index, self._velocity)
-                sdk.set_max_current(index, self._max_current)
-            sdk.move_motors(0)  # 0 = 全部电机
+            with self._sdk_lock:
+                for index, p in enumerate(pos, start=1):  # 电机编号从 1 开始
+                    sdk.set_target_position(index, p)
+                    sdk.set_position_velocity(index, self._velocity)
+                    sdk.set_max_current(index, self._max_current)
+                sdk.move_motors(0)  # 0 = 全部电机
             return True
         except Exception as e:
             print(f"[LHandPro] 位置下发失败: {e}")

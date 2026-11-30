@@ -37,6 +37,7 @@ def test_parse_command_line_maps_only_existing_keyboard_actions():
         parse_command_line('{"type":"command","command":"retargeting_dexpilot"}')
         == KEY_RETARGETING_DEXPILOT
     )
+    assert parse_command_line('{"type":"command","command":"home_motors"}') == 0x1008
     assert parse_command_line('{"type":"command","command":"shell"}') is None
     assert parse_command_line('{"type":"frame","command":"quit"}') is None
     assert parse_command_line('{"type":"command","command":[]}') is None
