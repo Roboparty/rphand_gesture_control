@@ -12,7 +12,7 @@ class BaseHandDriver(ABC):
     """灵巧手驱动基类。"""
 
     @abstractmethod
-    def connect(self) -> bool:
+    def connect(self, *, transport_only=False) -> bool:
         """建立与灵巧手的连接。成功返回 True。"""
         ...
 

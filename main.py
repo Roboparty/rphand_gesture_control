@@ -257,6 +257,7 @@ def main(argv=None) -> int:
     ap.add_argument("--camera", type=int, default=None, help="覆盖 config 的摄像头编号")
     ap.add_argument("--duration", type=float, default=None, help="运行 N 秒后自动安全退出 (默认不限)")
     ap.add_argument("--electron-bridge", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--resume-reset", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
 
     with electron_protocol_output(args.electron_bridge) as protocol_stdout:
@@ -354,7 +355,8 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
         )
     driver = make_driver(cfg, mapper.joint_names)
     resources.driver = driver
-    if not driver.connect():
+    replacement = getattr(args, "resume_reset", False)
+    if not (driver.connect(transport_only=True) if replacement else driver.connect()):
         print("驱动连接失败, 可先用 --driver sim 调试手势识别部分。")
         if bridge is not None:
             bridge.publish_fatal(
@@ -393,10 +395,11 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
         bridge.publish_ready()
 
     mode = cfg["control"]["mode"]
-    detection_enabled = True
-    sending = True
-    homing = False
-    homing_started_at = 0.0
+    detection_enabled = sending = not replacement
+    reset_phase = "enable" if replacement else None
+    reconnected = replacement
+    deadline = 0.0
+    reset_message = ""
     homing_wait_time = float(cfg["driver"].get("canfd", {}).get("home_wait_time", 5.0))
     send_interval = 1.0 / max(cfg["control"]["send_rate_hz"], 1)
     tracking_cfg = cfg.get("safety", {}).get("tracking", {})
@@ -406,6 +409,9 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
         safe_return_duration_s=tracking_cfg.get("safe_return_duration_s", 1.2),
         lost_action=tracking_cfg.get("lost_action", "open"),
     )
+    if replacement:
+        watchdog.request_safe_return(time.monotonic())
+        reset_message = "正在重启控制…"
     hold_needed = cfg["control"]["command_hold_frames"]
     gesture_controller = GesturePresetController(hold_frames=hold_needed)
     last_sent = float("-inf")
@@ -439,6 +445,7 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
         if ccfg.get("mirror", True):
             frame = cv2.flip(frame, 1)
 
+        homing = reset_phase is not None
         if detection_enabled:
             obs = recognizer.process(frame)
             recognizer.draw_landmarks(frame, obs)
@@ -524,9 +531,6 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
             state = driver.get_state()
             hud_positions = list(state.values()) if state else [0] * mapper.num_joints
 
-        if homing and now - homing_started_at >= homing_wait_time:
-            homing = False
-            print("[回零] 回零等待完成; 请手动重新开启识别和发送")
         safety_banner = {
             TrackingState.GRACE: "TRACKING LOST - HOLDING",
             TrackingState.SAFE_RETURN: "TRACKING LOST - SAFE RETURN",
@@ -534,7 +538,7 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
             TrackingState.STOPPED: "EMERGENCY STOP",
         }.get(decision.state, "")
         if homing:
-            safety_banner = "回零中"
+            safety_banner = ""
         banner = safety_banner or (
             rps_controller.banner if mode == "rps" else ""
         )
@@ -573,11 +577,13 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                     position_max=pos_max,
                     driver_connected=driver.is_connected,
                     banner=banner,
-                ),
+                ) | {"reset_message": reset_message},
             )
             key = bridge.poll_key()
         if key == ord("q"):
             break
+        elif homing and key not in {0, ord("e")}:
+            key = 0  # Ignore toggles and duplicate requests while resetting.
         elif key in {KEY_MODE_MIRROR, KEY_MODE_GESTURE, KEY_MODE_RPS}:
             mode = {
                 KEY_MODE_MIRROR: "mirror",
@@ -617,7 +623,8 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                 print("恢复发送" if sending else "已暂停发送 (灵巧手保持当前姿态)")
         elif key == ord("e"):
             if homing:
-                homing = False
+                reset_phase = None
+                reset_message = "重置已由急停中止"
             if watchdog.force_stop():
                 driver.stop()
                 sending = False
@@ -625,24 +632,13 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
         elif key == KEY_HOME_MOTORS:
             if watchdog.state is TrackingState.STOPPED:
                 print("急停已锁定, 请先恢复控制后再回零")
-            elif homing:
-                print("回零已在进行中")
-            elif not driver.is_connected:
-                print("后端未就绪, 无法回零")
-            elif bridge is not None:
-                # Electron may reopen CAN only after this process has closed.
-                return 42
-            elif driver.home_motors():
-                homing = True
-                homing_started_at = time.monotonic()
-                detection_enabled = False
-                sending = False
+            elif not homing:
+                detection_enabled = sending = False
                 watchdog.request_safe_return(now)
                 gesture_controller.reset()
                 rps_controller.reset()
-                print(f"[回零] 回零中, 等待 {homing_wait_time:.1f} 秒")
-            else:
-                print("[回零] 回零命令失败")
+                reset_phase, deadline, reconnected = "enable", now, False
+                reset_message = "正在重启控制…"
         elif key in {KEY_RECOVER_CONTROL, ord("r")}:
             if watchdog.state is not TrackingState.STOPPED:
                 print("当前未处于急停状态, 无需恢复")
@@ -657,6 +653,37 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                 print("控制已恢复, 正在安全回张; 请确认状态后重新开启识别与发送")
             else:
                 print("恢复控制失败, 急停保持锁定")
+        # Advance at most one SDK operation per frame, after handling emergency stop.
+        if reset_phase is not None and now >= deadline:
+            try:
+                if reset_phase == "reconnect":
+                    driver.disconnect()
+                    if not driver.connect(transport_only=True):
+                        raise RuntimeError("无法重新连接驱动")
+                    reset_phase = "enable"
+                elif reset_phase == "enable":
+                    if not driver.is_connected or not driver.recover():
+                        raise RuntimeError("清除报警或使能失败")
+                    reset_phase, deadline = "home1", time.monotonic() + 1.0
+                elif reset_phase in {"home1", "home2"}:
+                    if not driver.home_motors():
+                        raise RuntimeError("回零命令失败")
+                    print(f"[重置 pid={os.getpid()}] 回零 {reset_phase[-1]}/2")
+                    reset_phase = "home2" if reset_phase == "home1" else "finish"
+                    deadline = time.monotonic() + homing_wait_time
+                else:
+                    watchdog.resume_tracking_policy(now)
+                    detection_enabled = sending = True
+                    reset_phase = None
+                    reset_message = "重启完成，已恢复识别和发送"
+                    print(f"[重置 pid={os.getpid()}] {reset_message}")
+            except Exception as exc:
+                print(f"[重置] {reset_phase} 失败: {exc}")
+                if reconnected:
+                    return 1 if replacement else 42
+                reconnected = True
+                reset_phase, deadline = "reconnect", now
+                reset_message = "正在重新连接灵巧手…"
     return 0
 
 

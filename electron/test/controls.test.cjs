@@ -45,7 +45,7 @@ test('provides a confirmed force-home control with safe disabled states', () => 
   assert.match(appJs, /function homeMotors\(\)/);
   assert.match(appJs, /请确认灵巧手周围无障碍物/);
   assert.match(appJs, /sendCommand\('home_motors'\)/);
-  assert.match(appJs, /homeButton\.disabled = stopped \|\| state\.safety_state === 'homing'/);
+  assert.match(appJs, /homeButton.disabled = emergencyLatched/);
 });
 
 test('keeps emergency and quit shortcuts available while a control has focus', () => {

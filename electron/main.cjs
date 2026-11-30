@@ -31,7 +31,7 @@ let forceKillTimer = null;
 let forceQuitTimer = null;
 let quitRequested = false;
 let detachPythonLogs = null;
-let resetDeadline = null;
+let restartAllowed = false;
 const shutdownGate = new ShutdownGate();
 
 function sendProcessState(state) {
@@ -40,13 +40,15 @@ function sendProcessState(state) {
   }
 }
 
-function startPython() {
+function startPython(replacement = false) {
   // A retry must never create a second process that competes for the camera
   // or becomes a second owner of the physical hand driver.
   if (pythonProcess) return false;
   quitRequested = false;
   const lifecycle = new BackendLifecycle();
-  sendProcessState(lifecycle.started());
+  let quiet = replacement;
+  const report = (state) => sendProcessState(quiet ? { ...state, replacement: true } : state);
+  report(lifecycle.started());
 
   let child;
   try {
@@ -59,6 +61,7 @@ function startPython() {
       driver,
       platform: process.platform,
     });
+    if (replacement) launch.args.push('--resume-reset');
     child = spawn(launch.executable, launch.args, {
       cwd: launch.cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -76,7 +79,7 @@ function startPython() {
       message: error.message,
       retryable: true,
     });
-    sendProcessState(lifecycle.exited({ code: null, signal: null }));
+    report(lifecycle.exited({ code: null, signal: null }));
     return false;
   }
   pythonProcess = child;
@@ -86,13 +89,16 @@ function startPython() {
     const message = parseBackendLine(line);
     if (!message) return;
     if (message.type === 'frame') {
+      if (message.state?.reset_message && message.state.safety_state !== 'homing') {
+        quiet = false;
+      }
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('rp-hand:frame', message);
       }
       return;
     }
     const state = lifecycle.accept(message);
-    if (state) sendProcessState(state);
+    if (state) report(state);
   });
   detachPythonLogs = attachLogForwarder(child.stderr, process.stderr);
   child.stdin.on('error', (error) => {
@@ -105,7 +111,7 @@ function startPython() {
       message: '与 RP-Hand Gesture 后端的控制通道已断开',
       retryable: true,
     });
-    if (state) sendProcessState(state);
+    if (state) report(state);
   });
   child.on('error', (error) => {
     if (pythonProcess !== child) return;
@@ -115,7 +121,7 @@ function startPython() {
       message: error.message,
       retryable: true,
     });
-    if (state) sendProcessState(state);
+    if (state) report(state);
   });
   // `close` runs after stdout/stderr have closed, so the final fatal line is
   // parsed before retry becomes available. `exit` alone does not guarantee it.
@@ -128,11 +134,10 @@ function startPython() {
     detachPythonLogs?.();
     detachPythonLogs = null;
     pythonProcess = null;
-    const restart = code === 42 && resetDeadline !== null && !quitRequested && !shutdownGate.requested;
-    clearTimeout(resetDeadline);
-    resetDeadline = null;
+    const restart = code === 42 && restartAllowed && !quitRequested && !shutdownGate.requested;
+    restartAllowed = false;
     if (restart) {
-      startPython();
+      startPython(true);
       return;
     }
     const state = lifecycle.exited({
@@ -140,7 +145,7 @@ function startPython() {
       signal,
       expected: quitRequested,
     });
-    if (state) sendProcessState(state);
+    if (state) report(state);
     if (quitRequested || shutdownGate.requested) {
       shutdownGate.allowExit();
       app.quit();
@@ -153,14 +158,9 @@ function sendCommand(command) {
   if (!pythonProcess?.stdin?.writable) return;
   try {
     if (command === 'home_motors') {
-      if (resetDeadline !== null) return;
-      resetDeadline = setTimeout(() => {
-        resetDeadline = null;
-        dialog.showErrorBox('初始化未开始', '旧后端未及时退出。不会自动重连，请检查设备状态后退出程序。');
-      }, 10000);
+      restartAllowed = true;
     } else if (command === 'emergency_stop' || command === 'quit') {
-      clearTimeout(resetDeadline);
-      resetDeadline = null;
+      restartAllowed = false;
     }
     if (command === 'quit') quitRequested = true;
     pythonProcess.stdin.write(commandLine(command));

@@ -392,16 +392,41 @@ def test_electron_recovery_disables_tracking_and_returns_to_safe_open(monkeypatc
     assert bridge.states[-1]["sending"] is False
 
 
-def test_reset_exits_old_backend_without_in_place_homing(monkeypatch):
-    result, bridge, _recognizer, driver = _run_bridge_session(
-        monkeypatch,
-        [app.KEY_HOME_MOTORS, 0, 0, ord("q")],
-        monotonic_times=[0.0, 1.0, 2.0, 3.0, 4.0],
-        safe_return_duration_s=0.0,
-        lost_action="stop",
-    )
+def reset_session(monkeypatch, keys):
+    from itertools import count
+    return _run_bridge_session(monkeypatch, keys, monotonic_times=count(0, 10), lost_action="stop")
 
-    assert result == 42
-    assert driver.home_calls == 0
-    assert driver.stop_calls == 0
-    assert all(state["safety_state"] != "stopped" for state in bridge.states)
+
+def test_reset_runs_two_homes_and_resumes(monkeypatch):
+    result, bridge, _, driver = reset_session(monkeypatch, [app.KEY_HOME_MOTORS, app.KEY_HOME_MOTORS, 0, 0, ord("q")])
+    assert result == 0 and driver.home_calls == 2 and driver.stop_calls == 0
+    assert [s["sending"] for s in bridge.states] == [True, False, False, False, True]
+    assert driver.commands == [[5000.0], [5000.0]]
+    assert bridge.states[-1]["detection_enabled"]
+
+
+def test_emergency_cancels_second_home(monkeypatch):
+    result, bridge, _, driver = reset_session(monkeypatch, [app.KEY_HOME_MOTORS, 0, ord("e"), app.KEY_HOME_MOTORS, ord("q")])
+    assert result == 0 and driver.home_calls == 1 and driver.stop_calls == 1
+    assert bridge.states[-1]["safety_state"] == "stopped"
+
+
+def test_reset_reconnects_before_restarting_process(monkeypatch):
+    attempts = []
+    def connect(driver, *, transport_only=False):
+        attempts.append(transport_only)
+        driver.connected = True
+        return True
+    monkeypatch.setattr(Driver, "connect", connect)
+    results = iter([False, True])
+    monkeypatch.setattr(Driver, "recover", lambda self: next(results))
+    result, bridge, _, driver = reset_session(monkeypatch, [app.KEY_HOME_MOTORS, 0, 0, 0, 0, 0, ord("q")])
+    assert attempts == [False, True] and result == 0 and driver.home_calls == 2
+    assert bridge.states[-1]["sending"]
+
+
+def test_reset_requests_replacement_after_reconnect_failure(monkeypatch):
+    monkeypatch.setattr(Driver, "recover", lambda self: False)
+    monkeypatch.setattr(Driver, "connect", lambda self, *, transport_only=False: not transport_only)
+    result, _, _, driver = reset_session(monkeypatch, [app.KEY_HOME_MOTORS, 0])
+    assert result == 42 and driver.home_calls == 0

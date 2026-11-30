@@ -5,6 +5,8 @@ const sendingToggle = document.getElementById('sending-toggle');
 const retargetingSelect = document.getElementById('retargeting-select');
 const recoveryButton = document.getElementById('recover-control');
 const homeButton = document.getElementById('home-motors');
+const resetStatus = document.getElementById('reset-status');
+let resetPending = false;
 const stopButton = document.getElementById('emergency-stop');
 const processState = document.getElementById('process-state');
 const startupScreen = document.getElementById('startup-screen');
@@ -209,10 +211,15 @@ function applyRuntimeState(state) {
   stopButton.dataset.latched = emergencyLatched ? 'true' : 'false';
   stopButton.setAttribute('aria-pressed', emergencyLatched ? 'true' : 'false');
   recoveryButton.disabled = !stopped;
-  homeButton.disabled = stopped || state.safety_state === 'homing';
-  detectionToggle.disabled = stopped;
-  sendingToggle.disabled = stopped;
-  retargetingSelect.disabled = stopped;
+  const resetting = state.safety_state === 'homing';
+  if (resetting || stopped) resetPending = false;
+  const busy = resetting || resetPending;
+  homeButton.disabled = emergencyLatched || busy;
+  detectionToggle.disabled = stopped || busy;
+  sendingToggle.disabled = stopped || busy;
+  retargetingSelect.disabled = stopped || busy;
+  if (resetting) pendingDetection = pendingSending = null;
+  if (!resetPending) resetStatus.textContent = state.reset_message || '';
   if (pendingDetection === state.detection_enabled) {
     pendingDetection = null;
   }
@@ -263,9 +270,11 @@ function recoverControl() {
 function homeMotors() {
   if (homeButton.disabled || emergencyLatched) return;
   const confirmed = window.confirm(
-    '重启控制会重新连接灵巧手、使能并回零，随后自动开启手部识别和指令发送。请确保活动范围内无人手或障碍物，且未夹持物体。确定重启？',
+    '请确认灵巧手周围无障碍物且未夹持物体。重启将使能并执行两次回零，随后自动开启识别和发送。确定重启？',
   );
   if (confirmed) {
+    resetPending = true;
+    resetStatus.textContent = '正在重启控制…';
     homeButton.disabled = true;
     window.rpHand.sendCommand('home_motors');
   }
@@ -339,6 +348,14 @@ window.rpHand.onFrame(({ jpeg, state }) => {
 });
 
 window.rpHand.onProcessState((state) => {
+  if (state.replacement) {
+    resetPending = false;
+    setRuntimeControlsDisabled(true);
+    stopButton.disabled = state.status === 'failed';
+    resetStatus.textContent = state.status === 'failed'
+      ? '重启失败：' + state.message : '正在重启控制…';
+    return;
+  }
   if (state.status === 'starting') {
     if (
       startupScreen.hidden

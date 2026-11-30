@@ -24,7 +24,7 @@ class SimHandDriver(BaseHandDriver):
         self._stopped = False
         self._last_log = 0.0
 
-    def connect(self) -> bool:
+    def connect(self, *, transport_only=False) -> bool:
         self._connected = True
         self._stopped = False
         print("[SimDriver] 仿真灵巧手已连接 (无真实硬件)")

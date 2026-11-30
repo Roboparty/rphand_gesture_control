@@ -87,7 +87,7 @@ class LHandProDriver(BaseHandDriver):
         self._sdk_lock = threading.RLock()
 
     # ------------------------------------------------------------------
-    def connect(self) -> bool:
+    def connect(self, *, transport_only=False) -> bool:
         try:
             self._stopped = False
             # 先用显式路径预加载 LHandProLib.dll (全局单例),
@@ -112,8 +112,8 @@ class LHandProDriver(BaseHandDriver):
             print(f"[LHandPro] 正在通过 CANFD 连接设备 (node_id={self._node_id}, "
                   f"nom={self._nom_baudrate}bps, dat={self._dat_baudrate}bps)...")
             ok = self._controller.connect(
-                enable_motors=self._enable_motors,
-                home_motors=self._home_motors,
+                enable_motors=self._enable_motors and not transport_only,
+                home_motors=self._home_motors and not transport_only,
                 home_wait_time=self._home_wait_time,
                 device_index=self._device_index,
                 auto_select=self._device_index is None,
@@ -188,24 +188,10 @@ class LHandProDriver(BaseHandDriver):
             return False
 
     def home_motors(self) -> bool:
-        """Start SDK homing in a worker so the control loop remains responsive."""
-        if (not self._connected or self._controller is None
-                or self._controller.sdk_handle is None or self._stopped):
+        if not self._connected or self._stopped:
             return False
-
-        def run_home() -> None:
-            try:
-                with self._sdk_lock:
-                    if self._stopped:
-                        return
-                    self._controller.sdk_handle.home_motors(0)
-                print("[LHandPro] 已发送回零命令, 等待回零完成")
-                time.sleep(max(self._home_wait_time, 0.0))
-                print("[LHandPro] 回零等待完成")
-            except Exception as e:
-                print(f"[LHandPro] 回零失败: {e}")
-
-        threading.Thread(target=run_home, name="lhandpro-home", daemon=True).start()
+        with self._sdk_lock:
+            self._controller.sdk_handle.home_motors(0)
         return True
 
     # ------------------------------------------------------------------

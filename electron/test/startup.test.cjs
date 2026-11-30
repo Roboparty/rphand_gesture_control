@@ -9,6 +9,29 @@ const css = fs.readFileSync(path.join(rendererDir, 'styles.css'), 'utf8');
 const appJs = fs.readFileSync(path.join(rendererDir, 'app.js'), 'utf8');
 const { loadingLabel, nextSoftProgress } = require('../renderer/startup-state.cjs');
 
+test('replacement lifecycle preserves the last frame and leaves splash hidden', () => {
+  const elements = new Map();
+  function element(id) {
+    if (!elements.has(id)) elements.set(id, { style: {}, dataset: {},
+      setAttribute() {}, removeAttribute() {}, addEventListener() {} });
+    return elements.get(id);
+  }
+  let onState;
+  const window = { matchMedia: () => ({ matches: true }), addEventListener() {},
+    rpHand: { onFrame() {}, onProcessState(cb) { onState = cb; } } };
+  require('node:vm').runInNewContext(appJs, { window, setInterval: () => 1,
+    clearInterval() {}, document: { getElementById: element, querySelector: element,
+      querySelectorAll: () => [] } });
+  element('startup-screen').hidden = true;
+  element('frame').src = 'last-preview';
+  for (const status of ['starting', 'ready', 'failed']) {
+    onState({ replacement: true, status, message: '连接失败' });
+    assert.equal(element('startup-screen').hidden, true);
+    assert.equal(element('frame').src, 'last-preview');
+    assert.ok(element('reset-status').textContent);
+  }
+});
+
 test('cycles the loading label from zero to three dots', () => {
   assert.equal(loadingLabel(0), 'Loading');
   assert.equal(loadingLabel(1), 'Loading.');
