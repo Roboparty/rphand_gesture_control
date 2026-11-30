@@ -103,6 +103,7 @@ class Driver:
     def __init__(self):
         self.stop_calls = 0
         self.recover_calls = 0
+        self.home_calls = 0
         self.stopped = False
         self.connected = False
         self.commands = []
@@ -126,6 +127,10 @@ class Driver:
             return False
         self.stopped = False
         return True
+
+    def home_motors(self):
+        self.home_calls += 1
+        return self.connected and not self.stopped
 
     def set_joint_positions(self, positions, speed=None):
         self.commands.append(list(positions))
@@ -232,6 +237,7 @@ def _run_bridge_session(
     *,
     monotonic_times=None,
     safe_return_duration_s=1.2,
+    lost_action="open",
     joints=None,
 ):
     config = deepcopy(app.load_config("config.yaml"))
@@ -244,7 +250,7 @@ def _run_bridge_session(
     config["safety"] = {
         "tracking": {
             "grace_period_s": 0.0,
-            "lost_action": "open",
+            "lost_action": lost_action,
             "safe_return_duration_s": safe_return_duration_s,
         }
     }
@@ -382,5 +388,23 @@ def test_electron_recovery_disables_tracking_and_returns_to_safe_open(monkeypatc
         "safe_hold",
         "safe_hold",
     ]
+    assert bridge.states[-1]["detection_enabled"] is False
+    assert bridge.states[-1]["sending"] is False
+
+
+def test_force_home_requests_safe_return_with_stop_loss_policy(monkeypatch):
+    result, bridge, _recognizer, driver = _run_bridge_session(
+        monkeypatch,
+        [app.KEY_HOME_MOTORS, 0, 0, ord("q")],
+        monotonic_times=[0.0, 1.0, 2.0, 3.0, 4.0],
+        safe_return_duration_s=0.0,
+        lost_action="stop",
+    )
+
+    assert result == 0
+    assert driver.home_calls == 1
+    assert driver.stop_calls == 0
+    assert all(state["safety_state"] != "stopped" for state in bridge.states)
+    assert bridge.states[1]["safety_state"] == "homing"
     assert bridge.states[-1]["detection_enabled"] is False
     assert bridge.states[-1]["sending"] is False

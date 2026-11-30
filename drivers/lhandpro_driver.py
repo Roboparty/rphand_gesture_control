@@ -250,9 +250,10 @@ class LHandProDriver(BaseHandDriver):
         if not self._connected or self._controller is None or self._controller.sdk_handle is None:
             return None
         try:
-            sdk = self._controller.sdk_handle
-            return {f"motor_{i}": sdk.get_now_position(i)
-                    for i in range(1, self._dof_active + 1)}
+            with self._sdk_lock:
+                sdk = self._controller.sdk_handle
+                return {f"motor_{i}": sdk.get_now_position(i)
+                        for i in range(1, self._dof_active + 1)}
         except Exception:
             return None
 

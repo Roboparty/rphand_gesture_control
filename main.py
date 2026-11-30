@@ -634,6 +634,7 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                 homing_started_at = time.monotonic()
                 detection_enabled = False
                 sending = False
+                watchdog.request_safe_return(now)
                 gesture_controller.reset()
                 rps_controller.reset()
                 print(f"[回零] 回零中, 等待 {homing_wait_time:.1f} 秒")
