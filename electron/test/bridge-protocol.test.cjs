@@ -25,10 +25,9 @@ test('serializes the existing controls and the new explicit GUI controls', () =>
     commandLine('toggle_detection'),
     '{"type":"command","command":"toggle_detection"}\n',
   );
-  assert.equal(
-    commandLine('mode_gesture'),
-    '{"type":"command","command":"mode_gesture"}\n',
-  );
+  for (const command of ['cycle_mode', 'mode_mirror', 'mode_gesture', 'mode_rps']) {
+    assert.throws(() => commandLine(command), /Unsupported command/);
+  }
   assert.equal(
     commandLine('retargeting_dexpilot'),
     '{"type":"command","command":"retargeting_dexpilot"}\n',
@@ -96,7 +95,7 @@ test('preserves validated Python runtime state on a frame', () => {
     sequence: 8,
     jpeg: 'YWJj',
     state: {
-      mode: 'rps',
+      mode: 'mirror',
       retargeting_strategy: 'dexpilot',
       retargeting_effective: 'stable',
       retargeting_fallback: '掌宽过小',
@@ -108,7 +107,7 @@ test('preserves validated Python runtime state on a frame', () => {
   }));
 
   assert.deepEqual(payload.state, {
-    mode: 'rps',
+    mode: 'mirror',
     retargeting_strategy: 'dexpilot',
     retargeting_effective: 'stable',
     retargeting_fallback: '掌宽过小',

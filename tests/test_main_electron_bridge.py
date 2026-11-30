@@ -283,14 +283,14 @@ def _run_bridge_session(
     return result, bridge, recognizer, driver
 
 
-def test_electron_bridge_can_select_an_explicit_mode(monkeypatch):
+def test_old_mode_hotkey_leaves_tracking_active(monkeypatch):
     result, bridge, _recognizer, _driver = _run_bridge_session(
         monkeypatch,
-        [app.KEY_MODE_GESTURE, ord("q")],
+        [ord("m"), ord("q")],
     )
 
     assert result == 0
-    assert [state["mode"] for state in bridge.states] == ["mirror", "gesture"]
+    assert [state["mode"] for state in bridge.states] == ["mirror", "mirror"]
 
 
 def test_retargeting_can_switch_to_dexpilot_and_back_without_stopping_driver(

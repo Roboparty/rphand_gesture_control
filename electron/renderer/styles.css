@@ -293,11 +293,6 @@ body,
   white-space: nowrap;
 }
 
-.telemetry-mode {
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
 .telemetry-status {
   font-weight: 700;
   letter-spacing: 0.06em;

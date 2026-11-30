@@ -12,7 +12,6 @@ def draw_hud(
     obs: HandObservation,
     positions,
     joint_names,
-    mode,
     sending,
     driver_ok,
     pos_max=10000,
@@ -39,7 +38,6 @@ def draw_hud(
     overlay = frame.copy()
     cv2.rectangle(overlay, (w - panel_w, 0), (w, h), (30, 30, 30), -1)
     cv2.addWeighted(overlay, 0.55, frame, 0.45, 0, frame)
-    primary = (255, 255, 0)
     text = (255, 255, 255)
     muted = (180, 180, 180)
     track = (80, 80, 80)
@@ -51,16 +49,6 @@ def draw_hud(
 
     x0 = w - panel_w + 16
     y = 34
-    cv2.putText(
-        frame,
-        f"Mode: {mode}",
-        (x0, y),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        0.6,
-        primary,
-        2,
-    )
-    y += 30
     status = "SENDING" if sending else "PAUSED (Space)"
     color = success if (sending and driver_ok) else danger
     cv2.putText(

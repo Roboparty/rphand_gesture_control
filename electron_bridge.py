@@ -13,9 +13,6 @@ import cv2
 import numpy as np
 
 
-KEY_MODE_MIRROR = 0x1001
-KEY_MODE_GESTURE = 0x1002
-KEY_MODE_RPS = 0x1003
 KEY_TOGGLE_DETECTION = 0x1004
 KEY_RECOVER_CONTROL = 0x1005
 KEY_RETARGETING_STABLE = 0x1006
@@ -25,14 +22,10 @@ KEY_HOME_MOTORS = 0x1008
 
 COMMAND_KEYS = {
     "quit": ord("q"),
-    "cycle_mode": ord("m"),
     "toggle_pause": ord(" "),
     "emergency_stop": ord("e"),
     "recover_control": KEY_RECOVER_CONTROL,
     "toggle_detection": KEY_TOGGLE_DETECTION,
-    "mode_mirror": KEY_MODE_MIRROR,
-    "mode_gesture": KEY_MODE_GESTURE,
-    "mode_rps": KEY_MODE_RPS,
     "retargeting_stable": KEY_RETARGETING_STABLE,
     "retargeting_dexpilot": KEY_RETARGETING_DEXPILOT,
     "home_motors": KEY_HOME_MOTORS,

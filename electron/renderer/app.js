@@ -21,7 +21,6 @@ const startupErrorMessage = document.getElementById('startup-error-message');
 const startupErrorDetail = document.getElementById('startup-error-detail');
 const retryButton = document.getElementById('retry-startup');
 const exitButton = document.getElementById('exit-app');
-const modeState = document.getElementById('mode-state');
 const sendingState = document.getElementById('sending-state');
 const gestureState = document.getElementById('gesture-state');
 const gestureLabel = document.getElementById('gesture-label');
@@ -186,7 +185,6 @@ function renderJoints(joints) {
 function renderTelemetry(state) {
   if (!state?.telemetry) return;
   const view = window.rpHandTelemetry.buildTelemetryView(state);
-  modeState.textContent = `Mode: ${view.mode}`;
   sendingState.textContent = view.status;
   sendingState.dataset.tone = view.statusTone;
   gestureState.textContent = view.gesture;

@@ -4,20 +4,15 @@ const path = require('node:path');
 
 const ALLOWED_COMMANDS = new Set([
   'quit',
-  'cycle_mode',
   'toggle_pause',
   'emergency_stop',
   'recover_control',
   'home_motors',
   'toggle_detection',
-  'mode_mirror',
-  'mode_gesture',
-  'mode_rps',
   'retargeting_stable',
   'retargeting_dexpilot',
 ]);
 
-const VALID_MODES = new Set(['mirror', 'gesture', 'rps']);
 const VALID_RETARGETING_STRATEGIES = new Set(['stable', 'dexpilot']);
 const VALID_SAFETY_STATES = new Set([
   'homing',
@@ -139,7 +134,7 @@ function parseBackendLine(line) {
       && (
         payload.state === null
         || typeof payload.state !== 'object'
-        || !VALID_MODES.has(payload.state.mode)
+        || payload.state.mode !== 'mirror'
         || !VALID_RETARGETING_STRATEGIES.has(payload.state.retargeting_strategy)
         || !VALID_RETARGETING_STRATEGIES.has(payload.state.retargeting_effective)
         || typeof payload.state.retargeting_fallback !== 'string'

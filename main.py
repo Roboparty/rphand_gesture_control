@@ -3,13 +3,12 @@
 用法:
     pip install -r requirements.txt
     python main.py                          # 默认 sim 仿真驱动 + mirror 模式
-    python main.py --driver sim --mode gesture
+    python main.py --driver sim
     python main.py --driver lhandpro        # 接真实灵巧手 (需先配置 config.yaml)
 
 按键:
     q     退出
-    m     切换 mirror / gesture 模式
-    空格   暂停 / 恢复向灵巧手发送指令 (安全开关)
+      空格   暂停 / 恢复向灵巧手发送指令 (安全开关)
 """
 
 import argparse
@@ -27,11 +26,9 @@ from app_paths import app_dir, resolve_app_path
 from app_runtime import RuntimeResources
 from control_safety import TrackingState, TrackingWatchdog
 from dexpilot_6dof import DexPilot6DofMapper
-from gesture_preset_controller import GesturePresetController
-from gesture_recognizer import GestureRecognizer, GESTURE_NAMES_CN, HandObservation
+from gesture_recognizer import GestureRecognizer, HandObservation
 from gesture_mapping import GestureMapper
 from hud_renderer import draw_hud
-from rock_paper_scissors import RockPaperScissorsController
 from retargeting_strategy import (
     RETARGETING_DEXPILOT,
     RETARGETING_STABLE,
@@ -40,9 +37,6 @@ from retargeting_strategy import (
 from runtime_telemetry import build_runtime_state
 from drivers.sim_driver import SimHandDriver
 from electron_bridge import (
-    KEY_MODE_GESTURE,
-    KEY_MODE_MIRROR,
-    KEY_MODE_RPS,
     KEY_RECOVER_CONTROL,
     KEY_HOME_MOTORS,
     KEY_RETARGETING_DEXPILOT,
@@ -87,7 +81,7 @@ def validate_config(cfg: object) -> dict:
 
     required = {
         "driver": ("type",),
-        "control": ("mode", "send_rate_hz", "command_hold_frames"),
+        "control": ("send_rate_hz",),
         "camera": ("index", "width", "height"),
         "recognizer": (
             "max_num_hands",
@@ -110,17 +104,10 @@ def validate_config(cfg: object) -> dict:
 
     if cfg["driver"]["type"] not in {"sim", "lhandpro"}:
         raise ValueError("配置 driver.type 必须是 sim 或 lhandpro")
-    if cfg["control"]["mode"] not in {"mirror", "gesture", "rps"}:
-        raise ValueError("配置 control.mode 无效")
+    if cfg["control"].get("mode", "mirror") != "mirror":
+        raise ValueError("仅支持手势跟随，请将 control.mode 设为 mirror")
     if not is_number(cfg["control"]["send_rate_hz"]):
         raise ValueError("配置 control.send_rate_hz 必须是数字")
-    if (
-        not isinstance(cfg["control"]["command_hold_frames"], int)
-        or isinstance(cfg["control"]["command_hold_frames"], bool)
-        or cfg["control"]["command_hold_frames"] < 1
-    ):
-        raise ValueError("配置 control.command_hold_frames 必须是正整数")
-
     camera = cfg["camera"]
     for key in ("index", "width", "height"):
         if not isinstance(camera[key], int) or isinstance(camera[key], bool):
@@ -252,8 +239,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="摄像头手势识别控制 LHandPro 灵巧手")
     ap.add_argument("--config", default="config.yaml")
     ap.add_argument("--driver", choices=["sim", "lhandpro"], default=None, help="覆盖 config 的驱动类型")
-    ap.add_argument("--mode", choices=["mirror", "gesture", "rps"], default=None,
-                    help="覆盖 config 的控制模式 (rps=石头剪刀布对战)")
+    ap.add_argument("--mode", choices=["mirror"], default=None,
+                    help=argparse.SUPPRESS)
     ap.add_argument("--camera", type=int, default=None, help="覆盖 config 的摄像头编号")
     ap.add_argument("--duration", type=float, default=None, help="运行 N 秒后自动安全退出 (默认不限)")
     ap.add_argument("--electron-bridge", action="store_true", help=argparse.SUPPRESS)
@@ -394,7 +381,6 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
     if bridge is not None:
         bridge.publish_ready()
 
-    mode = cfg["control"]["mode"]
     detection_enabled = sending = not replacement
     reset_phase = "enable" if replacement else None
     reconnected = replacement
@@ -412,15 +398,8 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
     if replacement:
         watchdog.request_safe_return(time.monotonic())
         reset_message = "正在重启控制…"
-    hold_needed = cfg["control"]["command_hold_frames"]
-    gesture_controller = GesturePresetController(hold_frames=hold_needed)
     last_sent = float("-inf")
-    rps_controller = RockPaperScissorsController(
-        hold_frames=hold_needed,
-        cooldown_s=cfg["control"].get("rps_cooldown_s", 3.0),
-    )
-
-    print("运行中...  q=退出  m=切换模式  空格=暂停/恢复发送  e=紧急停止  r=受控恢复")
+    print("运行中...  q=退出  空格=暂停/恢复发送  e=紧急停止  r=受控恢复")
     fail_count = 0
     t_start = time.time()
     while True:
@@ -457,52 +436,11 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
         retargeting_effective = retargeting.selected_strategy
         retargeting_fallback = ""
         if detection_enabled and not homing and obs.detected:
-            if mode != "mirror":
-                values = dict(obs.curls)
-                values["thumb_spread"] = obs.thumb_spread
-                display_inputs = mapper.calibrate_inputs(values)
-            if mode == "mirror":
-                retargeting_result = retargeting.map_observation(obs)
-                positions = retargeting_result.positions
-                display_inputs = retargeting_result.display_inputs
-                retargeting_effective = retargeting_result.effective_strategy
-                retargeting_fallback = retargeting_result.fallback_reason
-            elif mode == "rps":
-                rps_decision = rps_controller.update(
-                    obs.gesture,
-                    detected=True,
-                    now=time.time(),
-                    map_preset=mapper.map_preset,
-                )
-                positions = rps_decision.positions
-                if rps_decision.log_message:
-                    print(rps_decision.log_message)
-            else:  # gesture 模式: 手势稳定 hold_needed 帧才触发预设动作
-                gesture_decision = gesture_controller.update(
-                    obs.gesture,
-                    detected=True,
-                    map_preset=mapper.map_preset,
-                )
-                positions = gesture_decision.positions
-                if gesture_decision.gesture is not None:
-                    gesture = gesture_decision.gesture
-                    print(
-                        f"[手势触发] {gesture} -> "
-                        f"{GESTURE_NAMES_CN.get(gesture, gesture)}"
-                    )
-        elif detection_enabled and not homing and mode == "rps":
-            rps_controller.update(
-                None,
-                detected=False,
-                now=time.time(),
-                map_preset=mapper.map_preset,
-            )
-        elif detection_enabled and not homing and mode == "gesture":
-            gesture_controller.update(
-                None,
-                detected=False,
-                map_preset=mapper.map_preset,
-            )
+            retargeting_result = retargeting.map_observation(obs)
+            positions = retargeting_result.positions
+            display_inputs = retargeting_result.display_inputs
+            retargeting_effective = retargeting_result.effective_strategy
+            retargeting_fallback = retargeting_result.fallback_reason
 
         now = time.monotonic()
         decision = watchdog.update(
@@ -539,9 +477,6 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
         }.get(decision.state, "")
         if homing:
             safety_banner = ""
-        banner = safety_banner or (
-            rps_controller.banner if mode == "rps" else ""
-        )
         pos_max = max(max(j["range"]) for j in cfg["hand"]["joints"])
         if bridge is None:
             draw_hud(
@@ -549,11 +484,10 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                 obs,
                 hud_positions,
                 mapper.joint_names,
-                mode,
                 sending,
                 driver.is_connected,
                 pos_max,
-                banner=banner,
+                banner=safety_banner,
                 display_inputs=display_inputs,
             )
             cv2.imshow("RP-Hand", frame)
@@ -563,7 +497,7 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                 frame,
                 now=now,
                 state=build_runtime_state(
-                    mode=mode,
+                    mode="mirror",
                     retargeting_strategy=retargeting.selected_strategy,
                     retargeting_effective=retargeting_effective,
                     retargeting_fallback=retargeting_fallback,
@@ -576,7 +510,7 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                     joint_names=mapper.joint_names,
                     position_max=pos_max,
                     driver_connected=driver.is_connected,
-                    banner=banner,
+                    banner=safety_banner,
                 ) | {"reset_message": reset_message},
             )
             key = bridge.poll_key()
@@ -584,15 +518,6 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
             break
         elif homing and key not in {0, ord("e")}:
             key = 0  # Ignore toggles and duplicate requests while resetting.
-        elif key in {KEY_MODE_MIRROR, KEY_MODE_GESTURE, KEY_MODE_RPS}:
-            mode = {
-                KEY_MODE_MIRROR: "mirror",
-                KEY_MODE_GESTURE: "gesture",
-                KEY_MODE_RPS: "rps",
-            }[key]
-            gesture_controller.reset()
-            rps_controller.reset()
-            print(f"切换到 {mode} 模式")
         elif key in {KEY_RETARGETING_STABLE, KEY_RETARGETING_DEXPILOT}:
             strategy = {
                 KEY_RETARGETING_STABLE: RETARGETING_STABLE,
@@ -606,15 +531,7 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                 watchdog.request_safe_return(now)
             else:
                 watchdog.resume_tracking_policy(now)
-            gesture_controller.reset()
-            rps_controller.reset()
             print("已开启手部识别" if detection_enabled else "已关闭手部识别")
-        elif key == ord("m"):
-            modes = ["mirror", "gesture", "rps"]
-            mode = modes[(modes.index(mode) + 1) % len(modes)]
-            gesture_controller.reset()
-            rps_controller.reset()
-            print(f"切换到 {mode} 模式")
         elif key == ord(" "):
             if watchdog.state is TrackingState.STOPPED:
                 print("急停已锁定, 请排除故障后重启程序")
@@ -635,8 +552,6 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
             elif not homing:
                 detection_enabled = sending = False
                 watchdog.request_safe_return(now)
-                gesture_controller.reset()
-                rps_controller.reset()
                 reset_phase, deadline, reconnected = "enable", now, False
                 reset_message = "正在重启控制…"
         elif key in {KEY_RECOVER_CONTROL, ord("r")}:
@@ -648,8 +563,6 @@ def _run(cfg: dict, args, resources: RuntimeResources, bridge=None) -> int:
                 watchdog.recover_to_safe_return(now)
                 detection_enabled = False
                 sending = False
-                gesture_controller.reset()
-                rps_controller.reset()
                 print("控制已恢复, 正在安全回张; 请确认状态后重新开启识别与发送")
             else:
                 print("恢复控制失败, 急停保持锁定")

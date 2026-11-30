@@ -12,15 +12,9 @@ recognizer:
   min_tracking_confidence: 0.5
   smooth_factor: 0.4   # 手指弯曲度平滑系数 (0~1, 越大越平滑/越迟钝)
 
-# 控制模式:
-#   mirror  - 连续映射模式: 你的手指实时弯曲多少, 灵巧手就跟着弯多少
-#   gesture - 手势指令模式: 识别到特定手势后, 灵巧手执行对应的预设动作
-#   rps     - 石头剪刀布对战: 识别你出石头/剪刀/布, 机械手出必胜招
 control:
-  mode: mirror
+  mode: mirror      # 仅支持手势跟随
   send_rate_hz: 30        # 指令发送频率上限
-  command_hold_frames: 8  # gesture/rps模式下, 手势需稳定保持的帧数才触发(防抖)
-  rps_cooldown_s: 3.0     # rps模式: 每局之间的冷却秒数
 
 safety:
   tracking:

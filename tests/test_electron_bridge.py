@@ -8,9 +8,6 @@ import cv2
 import numpy as np
 
 from electron_bridge import (
-    KEY_MODE_GESTURE,
-    KEY_MODE_MIRROR,
-    KEY_MODE_RPS,
     KEY_RETARGETING_DEXPILOT,
     KEY_RETARGETING_STABLE,
     KEY_TOGGLE_DETECTION,
@@ -20,15 +17,13 @@ from electron_bridge import (
 
 
 def test_parse_command_line_maps_only_existing_keyboard_actions():
+    for command in ("cycle_mode", "mode_mirror", "mode_gesture", "mode_rps"):
+        assert parse_command_line(json.dumps({"type": "command", "command": command})) is None
     assert parse_command_line('{"type":"command","command":"quit"}') == ord("q")
-    assert parse_command_line('{"type":"command","command":"cycle_mode"}') == ord("m")
     assert parse_command_line('{"type":"command","command":"toggle_pause"}') == ord(" ")
     assert parse_command_line('{"type":"command","command":"emergency_stop"}') == ord("e")
     assert parse_command_line('{"type":"command","command":"recover_control"}') == 0x1005
     assert parse_command_line('{"type":"command","command":"toggle_detection"}') == KEY_TOGGLE_DETECTION
-    assert parse_command_line('{"type":"command","command":"mode_mirror"}') == KEY_MODE_MIRROR
-    assert parse_command_line('{"type":"command","command":"mode_gesture"}') == KEY_MODE_GESTURE
-    assert parse_command_line('{"type":"command","command":"mode_rps"}') == KEY_MODE_RPS
     assert (
         parse_command_line('{"type":"command","command":"retargeting_stable"}')
         == KEY_RETARGETING_STABLE
@@ -81,7 +76,7 @@ def test_bridge_includes_runtime_state_with_the_frame():
     bridge = ElectronBridge(io.StringIO(""), output)
     frame = np.zeros((8, 8, 3), dtype=np.uint8)
     state = {
-        "mode": "gesture",
+        "mode": "mirror",
         "detection_enabled": False,
         "sending": True,
         "safety_state": "safe_return",
