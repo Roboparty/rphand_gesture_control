@@ -39,12 +39,26 @@ test('requires confirmation and a stopped backend before control recovery', () =
   assert.match(appJs, /state\.safety_state\s*===\s*'stopped'/);
 });
 
-test('provides a confirmed force-home control with safe disabled states', () => {
+test('starts force-home directly and ignores disabled or repeated clicks', () => {
   assert.match(html, /id="home-motors"/);
   assert.match(html, /id="home-motors"[\s\S]*?disabled/);
-  assert.match(appJs, /function homeMotors\(\)/);
-  assert.match(appJs, /请确认灵巧手周围无障碍物/);
-  assert.match(appJs, /sendCommand\('home_motors'\)/);
+  const calls = [];
+  const context = { homeButton: { disabled: true }, emergencyLatched: false,
+    resetStatus: {}, resetPending: false, markResetTone() {},
+    window: { rpHand: { sendCommand(command) { calls.push(command); } } } };
+  const handler = appJs.slice(appJs.indexOf('function homeMotors'), appJs.indexOf('function toggleSending'));
+  const vm = require('node:vm');
+  vm.createContext(context);
+  vm.runInContext(handler, context);
+  context.homeMotors();
+  context.homeButton.disabled = false;
+  context.emergencyLatched = true;
+  context.homeMotors();
+  assert.deepEqual(calls, []);
+  context.emergencyLatched = false;
+  context.homeMotors();
+  context.homeMotors();
+  assert.deepEqual(calls, ['home_motors']);
   assert.match(appJs, /homeButton.disabled = emergencyLatched/);
 });
 

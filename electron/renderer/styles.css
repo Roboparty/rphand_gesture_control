@@ -1,21 +1,21 @@
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   --font: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
     "Noto Sans CJK SC", system-ui, Arial, Helvetica, sans-serif;
   font-family: var(--font);
-  background: #0b1016;
-  --bg: #0b1016;
-  --surface: #131b25;
-  --surface-2: #1a2430;
-  --surface-3: #223040;
-  --line: rgba(148, 172, 199, 0.14);
-  --line-strong: rgba(148, 172, 199, 0.26);
-  --text: #e7eef6;
-  --text-2: #b4c2d2;
-  --muted: #7d8da0;
-  --accent: #3d8bfd;
-  --accent-2: #5fb3ff;
-  --ok: #34d399;
+  background: #f7fbff;
+  --bg: #f7fbff;
+  --surface: #ffffff;
+  --surface-2: #f7fbff;
+  --surface-3: #ffffff;
+  --line: #d6e2ef;
+  --line-strong: #aabfd6;
+  --text: #182230;
+  --text-2: #344054;
+  --muted: #53677c;
+  --accent: #1769e0;
+  --accent-2: #278dd8;
+  --ok: #087649;
   --warn: #fbbf24;
   --danger: #ef4444;
   --radius: 14px;
@@ -41,8 +41,8 @@ body,
   padding: 10px;
   gap: 10px;
   background:
-    radial-gradient(120% 90% at 0% 0%, #142233 0%, transparent 60%),
-    radial-gradient(90% 80% at 100% 100%, #111c28 0%, transparent 55%),
+    radial-gradient(120% 90% at 0% 0%, #e7f2ff 0%, transparent 60%),
+    radial-gradient(90% 80% at 100% 100%, #dceafb 0%, transparent 55%),
     var(--bg);
   display: grid;
   grid-template-columns: minmax(0, 3fr) clamp(240px, 25vw, 320px);
@@ -234,7 +234,7 @@ body,
   overflow: hidden;
   border-radius: var(--radius);
   background: #05080c;
-  box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 1px var(--line), 0 5px 20px rgba(35, 72, 116, 0.10);
   transition: box-shadow 220ms var(--ease);
 }
 
@@ -248,7 +248,7 @@ body,
   transition: filter 320ms var(--ease);
 }
 
-/* 画面四周轻微压暗，与深色面板自然衔接，也让叠加的状态更易读。 */
+/* 画面四周轻微压暗，让叠加的状态更易读。 */
 #video-region::after {
   content: '';
   position: absolute;
@@ -285,7 +285,7 @@ body,
   padding: 0 12px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 999px;
-  background: rgba(12, 18, 26, 0.62);
+  background: rgba(247, 251, 255, 0.94);
   backdrop-filter: blur(10px);
   color: var(--text);
   font-size: 13px;
@@ -323,7 +323,7 @@ body,
 
 #video-hud .telemetry-status[data-tone="danger"] {
   border-color: rgba(255, 123, 114, 0.35);
-  color: #ff7b72;
+  color: #b42318;
 }
 
 #video-hud .telemetry-gesture {
@@ -384,13 +384,13 @@ body,
   border: 1px solid var(--line-strong);
   border-radius: 10px;
   color: var(--text);
-  background: rgba(12, 18, 26, 0.8);
+  background: rgba(247, 251, 255, 0.94);
   backdrop-filter: blur(10px);
 }
 
 /* 急停锁存时画面加红色描边；重启控制期间画面轻微压暗。 */
 #stage:has(#emergency-stop[data-latched="true"]) #video-region {
-  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.75), 0 12px 32px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.75), 0 5px 20px rgba(35, 72, 116, 0.10);
 }
 
 #stage:has(#reset-status[data-tone="busy"]) #frame {
@@ -412,10 +412,10 @@ body,
   overflow-y: auto;
   border-radius: var(--radius);
   background: linear-gradient(180deg, var(--surface-2), var(--surface) 38%);
-  box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 1px var(--line), 0 5px 20px rgba(35, 72, 116, 0.10);
   color: var(--text);
   scrollbar-width: thin;
-  scrollbar-color: var(--surface-3) transparent;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 /* 遥测区可滚动，控制区固定在底部，保证急停按钮始终可见。 */
@@ -426,7 +426,7 @@ body,
   overflow-y: auto;
   padding: 14px 16px 10px;
   scrollbar-width: thin;
-  scrollbar-color: var(--surface-3) transparent;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .telemetry-section-title {
@@ -490,7 +490,7 @@ body,
   height: 6px;
   overflow: hidden;
   border-radius: 3px;
-  background: rgba(148, 172, 199, 0.12);
+  background: #dbe5f2;
 }
 
 .telemetry-track > span,
@@ -508,14 +508,14 @@ body,
 }
 
 .joint-track > span {
-  background: linear-gradient(90deg, #6d4fe0, #a78bfa);
+  background: linear-gradient(90deg, #1769e0, #579fe8);
 }
 
 #control-dock {
   flex: 0 0 auto;
   padding: 10px 16px 16px;
   border-top: 1px solid var(--line);
-  background: rgba(10, 15, 21, 0.35);
+  background: #f1f7fe;
 }
 
 #control-panel {
@@ -625,7 +625,7 @@ body,
   border-color: var(--line-strong);
   border-radius: 10px;
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23b4c2d2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23344054' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     right 12px center / 12px 8px no-repeat,
     var(--surface-3);
   color: var(--text);
@@ -646,7 +646,7 @@ body,
   border: 1px solid rgba(61, 139, 253, 0.55);
   border-radius: 10px;
   background: rgba(61, 139, 253, 0.12);
-  color: #9cc6ff;
+  color: #175fbf;
   font: 600 13.5px/1 var(--font);
   cursor: pointer;
 }
@@ -695,7 +695,7 @@ body,
   border: 1px solid rgba(61, 139, 253, 0.28);
   border-radius: 10px;
   background: rgba(61, 139, 253, 0.1);
-  color: #bcd7ff;
+  color: #175fbf;
   font-size: 13px;
   line-height: 1.35;
   animation: rise-in 200ms var(--ease);
@@ -709,7 +709,7 @@ body,
   width: 14px;
   height: 14px;
   border: 2px solid rgba(188, 215, 255, 0.25);
-  border-top-color: #bcd7ff;
+  border-top-color: #175fbf;
   border-radius: 50%;
   animation: spin 800ms linear infinite;
 }
@@ -717,7 +717,7 @@ body,
 #reset-status[data-tone="done"] {
   border-color: rgba(52, 211, 153, 0.3);
   background: rgba(52, 211, 153, 0.1);
-  color: #a7f3d0;
+  color: #076341;
   animation: rise-in 200ms var(--ease), fade-away 400ms ease 4s forwards;
 }
 
@@ -729,7 +729,7 @@ body,
 #reset-status[data-tone="error"] {
   border-color: rgba(239, 68, 68, 0.4);
   background: rgba(239, 68, 68, 0.12);
-  color: #fecaca;
+  color: #9d211a;
 }
 
 #retry-reset {
@@ -739,7 +739,7 @@ body,
   border: 1px solid rgba(239, 68, 68, 0.45);
   border-radius: 10px;
   background: rgba(239, 68, 68, 0.12);
-  color: #fecaca;
+  color: #9d211a;
   font: 600 13.5px/1 var(--font);
   cursor: pointer;
 }
@@ -802,7 +802,7 @@ body,
   cursor: pointer;
 }
 
-#home-motors:not(:disabled):hover { background: #2a3a4d; }
+#home-motors:not(:disabled):hover { background: #eaf3ff; }
 
 #emergency-stop {
   position: static;

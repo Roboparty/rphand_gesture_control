@@ -229,7 +229,7 @@ function applyRuntimeState(state) {
   sendingToggle.disabled = stopped || busy;
   retargetingSelect.disabled = stopped || busy;
   if (resetting) pendingDetection = pendingSending = null;
-  if (!resetPending) resetStatus.textContent = state.reset_message || '';
+  if (!resetPending) resetStatus.textContent = resetting ? '正在重启控制…' : state.reset_message || '';
   markResetTone(busy);
   if (pendingDetection === state.detection_enabled) {
     pendingDetection = null;
@@ -280,16 +280,11 @@ function recoverControl() {
 
 function homeMotors() {
   if (homeButton.disabled || emergencyLatched) return;
-  const confirmed = window.confirm(
-    '请确认灵巧手周围无障碍物且未夹持物体。重启将使能并执行两次回零，随后自动开启识别和发送。确定重启？',
-  );
-  if (confirmed) {
-    resetPending = true;
-    resetStatus.textContent = '正在重启控制…';
-    markResetTone(true);
-    homeButton.disabled = true;
-    window.rpHand.sendCommand('home_motors');
-  }
+  resetPending = true;
+  resetStatus.textContent = '正在重启控制…';
+  markResetTone(true);
+  homeButton.disabled = true;
+  window.rpHand.sendCommand('home_motors');
 }
 
 function toggleSending() {
