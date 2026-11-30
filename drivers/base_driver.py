@@ -45,6 +45,10 @@ class BaseHandDriver(ABC):
         """
         ...
 
+    def motion_fault(self, *, after_home=False) -> str:
+        """Return an actionable fault, or an empty string if motion is allowed."""
+        return ""
+
     def get_state(self) -> Optional[dict]:
         """读取灵巧手当前状态(温度/电流/位置等), 不支持则返回 None。"""
         return None

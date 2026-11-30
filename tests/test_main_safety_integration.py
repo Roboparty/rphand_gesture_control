@@ -71,6 +71,9 @@ class TwoJointMapper:
 
 
 class RecordingDriver:
+    def motion_fault(self, *, after_home=False):
+        return ""
+
     def __init__(self):
         self.commands: list[list[float]] = []
         self.stop_calls = 0

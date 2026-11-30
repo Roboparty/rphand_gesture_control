@@ -253,6 +253,26 @@ class LHandProDriver(BaseHandDriver):
             print(f"[LHandPro] 位置下发失败: {e}")
             return False
 
+    def motion_fault(self, *, after_home=False) -> str:
+        from lhandprolib_python_sdk.lhandprolib_loader import (
+            LST_ALARM, LST_EMG_STOP, LST_STOPPED,
+        )
+        if not self.is_connected:
+            return "灵巧手通信中断"
+        try:
+            with self._sdk_lock:
+                sdk = self._controller.sdk_handle
+                for i in range(1, self._dof_active + 1):
+                    alarm = sdk.get_now_alarm(i)
+                    status = sdk.get_now_status(i)
+                    if alarm or status in (LST_ALARM, LST_EMG_STOP):
+                        return f"电机 {i} 报警（报警码 {alarm}，状态 {status}）"
+                    if after_home and status != LST_STOPPED:
+                        return f"电机 {i} 回零后未停止（状态 {status}）"
+            return "" if self.is_connected else "灵巧手通信中断"
+        except Exception as exc:
+            return f"无法读取电机状态：{exc}"
+
     def get_state(self) -> Optional[dict]:
         """读取各电机当前实际位置 (失败返回 None, 不影响控制)。"""
         if not self._connected or self._controller is None or self._controller.sdk_handle is None:

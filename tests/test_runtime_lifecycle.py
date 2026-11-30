@@ -41,6 +41,9 @@ class FakeMapper:
 
 
 class FakeDriver:
+    def motion_fault(self, *, after_home=False):
+        return ""
+
     def __init__(self, events: list[str]):
         self.events = events
         self._connected = False
@@ -392,3 +395,16 @@ def test_lhandpro_recovery_remains_stopped_when_reenable_fails():
 
     assert driver.recover() is False
     assert driver._stopped is True
+
+
+def test_lhandpro_motion_guard_reads_every_active_motor_and_checks_end_of_home():
+    from types import SimpleNamespace
+    driver = LHandProDriver(library_path="unused")
+    driver._connected = True
+    driver._dof_active = 2
+    sdk = SimpleNamespace(get_now_alarm=lambda i: 0, get_now_status=lambda i: 7 if i == 2 else 0)
+    driver._controller = RecoveryController(sdk)
+    assert not driver.motion_fault()
+    assert "电机 2" in driver.motion_fault(after_home=True)
+    sdk.get_now_alarm = lambda i: 4 if i == 1 else 0
+    assert "报警码 4" in driver.motion_fault()

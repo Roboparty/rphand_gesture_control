@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 import base64
 import json
 import queue
@@ -61,7 +62,8 @@ class ElectronBridge:
         self._output_stream = output_stream
         self._frame_interval = 1.0 / max(float(max_fps), 1.0)
         self._jpeg_quality = int(jpeg_quality)
-        self._commands: queue.Queue[int] = queue.Queue()
+        self._commands: deque[int] = deque()
+        self._command_lock = threading.Lock()
         self._frames: queue.Queue[
             tuple[np.ndarray, dict[str, object] | None]
         ] = queue.Queue(maxsize=1)
@@ -86,10 +88,8 @@ class ElectronBridge:
         self._frame_thread.start()
 
     def poll_key(self) -> int:
-        try:
-            return self._commands.get_nowait()
-        except queue.Empty:
-            return 0
+        with self._command_lock:
+            return self._commands.popleft() if self._commands else 0
 
     def submit_frame(
         self,
@@ -153,7 +153,16 @@ class ElectronBridge:
                 break
             key = parse_command_line(line)
             if key is not None:
-                self._commands.put(key)
+                with self._command_lock:
+                    if key == ord("e"):
+                        # Stop supersedes pending actions (especially restart/recover).
+                        quitting = ord("q") in self._commands
+                        self._commands.clear()
+                        self._commands.append(key)
+                        if quitting:
+                            self._commands.append(ord("q"))
+                    else:
+                        self._commands.append(key)
 
     def _publish_frames(self) -> None:
         while not self._stop.is_set() or not self._frames.empty():

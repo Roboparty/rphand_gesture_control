@@ -31,6 +31,7 @@ test('replacement failure offers confirmed in-panel retry only after exit, prese
     assert.equal(element('startup-screen').hidden, true);
     assert.equal(element('frame').src, 'last-preview');
     assert.ok(element('reset-status').textContent);
+    assert.doesNotMatch(element('reset-status').textContent, /连接失败/);
     assert.equal(element('retry-reset').hidden, true);
   }
   onState({ replacement: true, status: 'failed', retryable: true, message: '连接失败' });

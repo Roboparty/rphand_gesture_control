@@ -634,9 +634,9 @@ body,
 }
 
 #recover-control {
-  width: min(148px, 100%);
+  width: 100%;
   max-width: 100%;
-  min-height: 44px;
+  min-height: 48px;
   padding: 0 12px;
   border: 1px solid rgba(61, 139, 253, 0.55);
   border-radius: 10px;
@@ -645,6 +645,8 @@ body,
   font: 600 13.5px/1 var(--font);
   cursor: pointer;
 }
+
+#recover-control[hidden], #emergency-stop[hidden] { display: none; }
 
 #recover-control:not(:disabled):hover {
   background: rgba(61, 139, 253, 0.22);

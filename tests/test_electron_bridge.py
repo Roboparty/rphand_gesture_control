@@ -118,3 +118,15 @@ def test_bridge_publishes_structured_lifecycle_events():
             "retryable": True,
         },
     ]
+
+
+def test_stop_discards_queued_restart_and_recovery():
+    commands = ("recover_control", "home_motors", "emergency_stop")
+    stream = io.StringIO("".join(json.dumps({"type": "command", "command": c}) + "\n" for c in commands))
+    bridge = ElectronBridge(stream, io.StringIO())
+    try:
+        bridge._command_thread.join(timeout=1)
+        assert bridge.poll_key() == ord("e")
+        assert bridge.poll_key() == 0
+    finally:
+        bridge.close()

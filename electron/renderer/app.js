@@ -8,6 +8,7 @@ const homeButton = document.getElementById('home-motors');
 const resetStatus = document.getElementById('reset-status');
 const panelRetry = document.getElementById('retry-reset');
 let resetPending = false;
+let recoveryPending = false;
 const stopButton = document.getElementById('emergency-stop');
 const processState = document.getElementById('process-state');
 const startupScreen = document.getElementById('startup-screen');
@@ -202,7 +203,7 @@ function markResetTone(busy) {
   const text = resetStatus.textContent;
   let tone = 'done';
   if (busy) tone = 'busy';
-  else if (/失败|中止/.test(text)) tone = 'error';
+  else if (/失败|中止|通信中断|已锁存急停/.test(text)) tone = 'error';
   if (resetStatus.dataset.tone !== tone) resetStatus.dataset.tone = tone;
 }
 
@@ -218,16 +219,20 @@ function applyRuntimeState(state) {
   }
   stopButton.dataset.latched = emergencyLatched ? 'true' : 'false';
   stopButton.setAttribute('aria-pressed', emergencyLatched ? 'true' : 'false');
-  recoveryButton.disabled = !stopped;
+  // Switch actions only once the backend acknowledges the stop, never on an old frame.
+  if (!stopped || state.reset_message?.startsWith('恢复失败')) recoveryPending = false;
+  recoveryButton.hidden = !stopped || resetPending || recoveryPending;
+  stopButton.hidden = !recoveryButton.hidden;
+  recoveryButton.disabled = recoveryButton.hidden || recoveryPending;
   const resetting = state.safety_state === 'homing';
-  if (resetting || stopped) resetPending = false;
+  if (resetting || (stopped && /中止/.test(state.reset_message))) resetPending = false;
   const busy = resetting || resetPending;
-  homeButton.disabled = emergencyLatched || busy;
+  homeButton.disabled = emergencyRequested || busy;
   detectionToggle.disabled = stopped || busy;
   sendingToggle.disabled = stopped || busy;
   retargetingSelect.disabled = stopped || busy;
   if (resetting) pendingDetection = pendingSending = null;
-  if (!resetPending) resetStatus.textContent = resetting ? '正在重启控制…' : state.reset_message || '';
+  if (!resetPending) resetStatus.textContent = resetting ? (state.reset_message === '正在恢复控制…' ? state.reset_message : '正在重启控制…') : state.reset_message || '';
   markResetTone(busy);
   if (pendingDetection === state.detection_enabled) {
     pendingDetection = null;
@@ -260,7 +265,8 @@ function applyRuntimeState(state) {
 }
 
 function emergencyStop() {
-  if (emergencyLatched) return;
+  if (stopButton.disabled || emergencyRequested) return;
+  resetPending = false;
   emergencyRequested = true;
   emergencyLatched = true;
   stopButton.dataset.latched = 'true';
@@ -270,14 +276,17 @@ function emergencyStop() {
 
 function recoverControl() {
   if (!emergencyLatched || recoveryButton.disabled) return;
-  const confirmed = window.confirm(
-    '请确认灵巧手周围无障碍物。恢复后将保持识别与发送关闭，并先安全回张。',
-  );
-  if (confirmed) window.rpHand.sendCommand('recover_control');
+  recoveryPending = true;
+  stopButton.hidden = false;
+  recoveryButton.hidden = true;
+  recoveryButton.disabled = true;
+  window.rpHand.sendCommand('recover_control');
 }
 
 function homeMotors() {
-  if (homeButton.disabled || emergencyLatched) return;
+  if (homeButton.disabled) return;
+  recoveryButton.disabled = recoveryButton.hidden = true;
+  stopButton.hidden = false;
   resetPending = true;
   resetStatus.textContent = '正在重启控制…';
   markResetTone(true);
@@ -321,7 +330,9 @@ async function retryStartup(button = retryButton) {
 }
 
 stopButton.addEventListener('click', emergencyStop);
-recoveryButton.addEventListener('click', recoverControl);
+recoveryButton.addEventListener('click', (event) => {
+  if (event.detail <= 1) recoverControl(); // A double-click on Stop must not release it.
+});
 homeButton.addEventListener('click', homeMotors);
 sendingToggle.addEventListener('click', toggleSending);
 retryButton.addEventListener('click', () => retryStartup());
@@ -364,9 +375,12 @@ window.rpHand.onProcessState((state) => {
     panelRetry.disabled = panelRetry.hidden;
     resetPending = false;
     setRuntimeControlsDisabled(true);
+    recoveryButton.hidden = true;
+    stopButton.hidden = false;
+    emergencyLatched = false;
     stopButton.disabled = state.status === 'failed';
     resetStatus.textContent = state.status === 'failed'
-      ? '重启失败：' + state.message : '正在重启控制…';
+      ? '重启失败' : '正在重启控制…';
     markResetTone(state.status !== 'failed');
     return;
   }
