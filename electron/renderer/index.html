@@ -42,16 +42,20 @@
       </section>
       <section id="video-region" aria-label="实时手部识别画面">
         <img id="frame" alt="实时手部识别画面">
+        <div id="video-hud" aria-label="运行状态">
+          <p id="mode-state" class="telemetry-mode">Mode: mirror</p>
+          <p id="sending-state" class="telemetry-status" data-tone="success">SENDING</p>
+          <p class="telemetry-gesture-group">
+            <span id="gesture-state" class="telemetry-gesture">Gesture: none</span>
+            <span id="gesture-label" class="telemetry-gesture-label">(未识别)</span>
+          </p>
+        </div>
         <p id="safety-banner" role="status" hidden></p>
         <p id="process-state" role="status" aria-live="polite" hidden></p>
       </section>
       <aside id="runtime-sidebar" aria-label="RP-Hand Gesture 运行数据与控制">
         <section id="telemetry-panel" aria-label="实时运行数据">
-          <p id="mode-state" class="telemetry-mode">Mode: mirror</p>
-          <p id="sending-state" class="telemetry-status" data-tone="success">SENDING</p>
-          <p id="gesture-state" class="telemetry-gesture">Gesture: none</p>
-          <p id="gesture-label" class="telemetry-gesture-label">(未识别)</p>
-
+          <p class="telemetry-section-title">Hand input</p>
           <div id="input-telemetry" aria-label="人手输入通道">
             <div class="telemetry-row" data-input="thumb">
               <span>thumb</span><span class="telemetry-track" role="progressbar" aria-label="thumb" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></span>
@@ -73,11 +77,13 @@
             </div>
           </div>
 
-          <p class="telemetry-section-title">Hand joints:</p>
+          <p class="telemetry-section-title">Hand joints</p>
           <div id="joint-telemetry" aria-label="灵巧手关节位置"></div>
         </section>
 
+        <div id="control-dock">
         <section id="control-panel" aria-label="识别与模式控制">
+          <div class="toggle-pair">
           <div class="control-row">
             <span id="detection-label">手部识别</span>
             <button
@@ -97,6 +103,7 @@
               aria-labelledby="sending-label"
               aria-checked="true"
             ><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span></button>
+          </div>
           </div>
           <div class="control-row">
             <label for="retargeting-select">映射算法</label>
@@ -124,6 +131,7 @@
           aria-pressed="false"
         ><span class="stop-symbol" aria-hidden="true"></span>紧急停止</button>
         <button id="home-motors" type="button" disabled><span class="restart-symbol" aria-hidden="true">↻</span>重启控制</button>
+        </div>
         </div>
       </aside>
     </main>

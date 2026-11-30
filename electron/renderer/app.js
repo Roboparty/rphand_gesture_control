@@ -199,6 +199,15 @@ function renderTelemetry(state) {
   safetyBanner.hidden = view.banner.length === 0;
 }
 
+// 仅用于样式：进行中显示转圈，完成提示几秒后淡出，失败保持醒目。
+function markResetTone(busy) {
+  const text = resetStatus.textContent;
+  let tone = 'done';
+  if (busy) tone = 'busy';
+  else if (/失败|中止/.test(text)) tone = 'error';
+  if (resetStatus.dataset.tone !== tone) resetStatus.dataset.tone = tone;
+}
+
 function applyRuntimeState(state) {
   if (!state) return;
   stopButton.disabled = false;
@@ -221,6 +230,7 @@ function applyRuntimeState(state) {
   retargetingSelect.disabled = stopped || busy;
   if (resetting) pendingDetection = pendingSending = null;
   if (!resetPending) resetStatus.textContent = state.reset_message || '';
+  markResetTone(busy);
   if (pendingDetection === state.detection_enabled) {
     pendingDetection = null;
   }
@@ -276,6 +286,7 @@ function homeMotors() {
   if (confirmed) {
     resetPending = true;
     resetStatus.textContent = '正在重启控制…';
+    markResetTone(true);
     homeButton.disabled = true;
     window.rpHand.sendCommand('home_motors');
   }
@@ -363,6 +374,7 @@ window.rpHand.onProcessState((state) => {
     stopButton.disabled = state.status === 'failed';
     resetStatus.textContent = state.status === 'failed'
       ? '重启失败：' + state.message : '正在重启控制…';
+    markResetTone(state.status !== 'failed');
     return;
   }
   if (state.status === 'starting') {
