@@ -487,18 +487,44 @@ body,
   background: #eaf3ff;
 }
 
+.device-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #d9dfe5;
+}
+
+.device-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+}
+
+.stop-symbol {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.restart-symbol { font: 22px/1 'Segoe UI Symbol', sans-serif; }
+
 #home-motors {
-  width: 148px;
+  width: 100%;
   max-width: 100%;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid #1769e0;
+  border: 1px solid #b8c4d2;
   border-radius: 6px;
   background: #fff;
-  color: #175fbf;
+  color: #34475d;
   font: 600 14px/1 Arial, Helvetica, sans-serif;
   cursor: pointer;
 }
+
+#home-motors:not(:disabled):hover { background: #edf2f7; }
 
 #emergency-stop {
   position: static;
@@ -506,11 +532,10 @@ body,
   width: 100%;
   min-width: 0;
   min-height: 44px;
-  margin-top: 12px;
-  border: 2px solid #f04444;
-  border-radius: 4px;
-  background: #fff;
-  color: #b42318;
+  border: 1px solid #ba3028;
+  border-radius: 6px;
+  background: #ba3028;
+  color: #fff;
   font: 700 14px/1 Arial, Helvetica, sans-serif;
   letter-spacing: 0;
   cursor: pointer;
@@ -518,13 +543,13 @@ body,
 
 #emergency-stop:hover,
 #emergency-stop:focus-visible {
-  background: #fee4e2;
+  background: #96251f;
   outline: 2px solid #b42318;
   outline-offset: 2px;
 }
 
 #emergency-stop[data-latched="true"] {
-  background: #b42318;
+  background: #772019;
   color: #fff;
   cursor: not-allowed;
 }

@@ -263,7 +263,7 @@ function recoverControl() {
 function homeMotors() {
   if (homeButton.disabled || emergencyLatched) return;
   const confirmed = window.confirm(
-    '确认灵巧手未夹持物体，活动范围内无人手或障碍物。将重启控制后端，按启动配置重新连接、使能并回零。之后须手动开启识别和发送。',
+    '重启控制会重新连接灵巧手、使能并回零，随后自动开启手部识别和指令发送。请确保活动范围内无人手或障碍物，且未夹持物体。确定重启？',
   );
   if (confirmed) {
     homeButton.disabled = true;

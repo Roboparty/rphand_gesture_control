@@ -20,6 +20,7 @@ const ALLOWED_COMMANDS = new Set([
 const VALID_MODES = new Set(['mirror', 'gesture', 'rps']);
 const VALID_RETARGETING_STRATEGIES = new Set(['stable', 'dexpilot']);
 const VALID_SAFETY_STATES = new Set([
+  'homing',
   'waiting',
   'tracking',
   'grace',

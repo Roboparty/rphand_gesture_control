@@ -114,21 +114,15 @@
               disabled
             >恢复控制</button>
           </div>
-          <div class="control-row">
-            <span id="home-label">电机回零</span>
-            <button
-              id="home-motors"
-              type="button"
-              aria-labelledby="home-label"
-              disabled
-            >重新初始化回零</button>
-          </div>
         </section>
+        <div class="device-actions">
         <button
           id="emergency-stop"
           type="button"
           aria-pressed="false"
-        >紧急停止</button>
+        ><span class="stop-symbol" aria-hidden="true"></span>紧急停止</button>
+        <button id="home-motors" type="button" disabled><span class="restart-symbol" aria-hidden="true">↻</span>重启控制</button>
+        </div>
       </aside>
     </main>
     <script src="startup-state.cjs"></script>

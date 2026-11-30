@@ -32,7 +32,6 @@ let forceQuitTimer = null;
 let quitRequested = false;
 let detachPythonLogs = null;
 let resetDeadline = null;
-let resetSession = false;
 const shutdownGate = new ShutdownGate();
 
 function sendProcessState(state) {
@@ -60,7 +59,7 @@ function startPython() {
       driver,
       platform: process.platform,
     });
-    child = spawn(launch.executable, resetSession ? [...launch.args, '--reset-session'] : launch.args, {
+    child = spawn(launch.executable, launch.args, {
       cwd: launch.cwd,
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
@@ -133,7 +132,6 @@ function startPython() {
     clearTimeout(resetDeadline);
     resetDeadline = null;
     if (restart) {
-      resetSession = true;
       startPython();
       return;
     }
